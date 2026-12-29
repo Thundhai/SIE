@@ -68,8 +68,30 @@ export interface EventProvenance {
   correlationId: string | null;
 }
 
+/** What a person can report — `backend/app/schemas/events.py::ReportableEventType`. */
+export type ReportEventType = 'INCIDENT' | 'NEAR_MISS' | 'OBSERVATION';
+
+export type ReportSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+/** A person's own report. The backend sets the source, the reference, the
+ * reported time and the status. */
+export interface ReportEventInput {
+  type: ReportEventType;
+  category?: string;
+  /** ISO 8601, with an offset. */
+  occurredAt: string;
+  siteId?: string;
+  location?: string;
+  description: string;
+  severity?: ReportSeverity;
+  potentialSeverity?: ReportSeverity;
+}
+
 export interface SafetyEventDetail extends SafetyEventSummary {
   narrative: string;
+  location?: string;
+  severity?: string;
+  potentialSeverity?: string;
   relatedRecords: RelatedRecordItem[];
   evidence: EvidenceRecord[];
   /** `null` when there isn't enough evidence for SIE to state a finding

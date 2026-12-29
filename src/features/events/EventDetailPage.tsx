@@ -1,6 +1,6 @@
-import { Info } from 'lucide-react';
+import { CheckCircle2, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Breadcrumb } from '../../components/layout/Breadcrumb';
 import { PageContainer } from '../../components/layout/PageContainer';
 import { Section } from '../../components/layout/Section';
@@ -15,7 +15,7 @@ import { LoadingState } from '../../components/ui/LoadingState';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import type { AsyncState } from '../../types/common';
 import type { SafetyEventDetail } from '../../types/events';
-import { eventStatusLabel, eventStatusTone } from './eventStatus';
+import { eventStatusLabel, eventStatusTone, formatCanonicalLabel } from './eventStatus';
 import { useEventRepository } from './useEventRepository';
 
 /**
@@ -32,6 +32,7 @@ export function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const repository = useEventRepository();
   const navigate = useNavigate();
+  const justReported = Boolean((useLocation().state as { justReported?: boolean } | null)?.justReported);
   const [state, setState] = useState<AsyncState<SafetyEventDetail | null>>({ status: 'loading' });
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -65,6 +66,16 @@ export function EventDetailPage() {
         </div>
       )}
 
+      {justReported && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-success/30 bg-success-surface px-3 py-2.5 text-sm text-success"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>Your report has been recorded. Thank you.</p>
+        </div>
+      )}
+
       {state.status === 'loading' && <LoadingState label="Loading event…" />}
 
       {state.status === 'error' && (
@@ -95,7 +106,15 @@ function EventDetailContent({ event }: { event: SafetyEventDetail }) {
         <div>
           <h1 className="text-xl font-semibold text-navy-900">{event.title}</h1>
           <p className="mt-1 text-sm text-text-secondary">
-            {new Date(event.date).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · {event.site}
+            {new Date(event.date).toLocaleString(undefined, {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}{' '}
+            · {event.site}
+            {event.location ? ` · ${event.location}` : ''}
           </p>
         </div>
         <StatusBadge tone={eventStatusTone(event.status)} label={eventStatusLabel(event.status)} />
@@ -117,13 +136,25 @@ function EventDetailContent({ event }: { event: SafetyEventDetail }) {
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-text-muted">Event ID</dt>
-            <dd className="mt-0.5 font-mono text-sm text-text-primary">{event.id}</dd>
+            <dd className="mt-0.5 break-all font-mono text-sm text-text-primary">{event.id}</dd>
           </div>
+          {event.severity && (
+            <div>
+              <dt className="text-xs font-medium uppercase tracking-wide text-text-muted">Severity</dt>
+              <dd className="mt-0.5 text-sm text-text-primary">{formatCanonicalLabel(event.severity)}</dd>
+            </div>
+          )}
+          {event.potentialSeverity && (
+            <div>
+              <dt className="text-xs font-medium uppercase tracking-wide text-text-muted">Potential severity</dt>
+              <dd className="mt-0.5 text-sm text-text-primary">{formatCanonicalLabel(event.potentialSeverity)}</dd>
+            </div>
+          )}
         </dl>
       </Section>
 
       <Section title="Source narrative">
-        <p className="rounded-lg border border-border bg-surface p-4 text-sm leading-relaxed text-text-primary">
+        <p className="whitespace-pre-line rounded-lg border border-border bg-surface p-4 text-sm leading-relaxed text-text-primary">
           {event.narrative}
         </p>
       </Section>
@@ -137,7 +168,7 @@ function EventDetailContent({ event }: { event: SafetyEventDetail }) {
             </div>
             <div>
               <dt className="text-xs font-medium uppercase tracking-wide text-text-muted">External reference</dt>
-              <dd className="mt-0.5 font-mono text-sm text-text-primary">{event.provenance.sourceRecordId}</dd>
+              <dd className="mt-0.5 break-all font-mono text-sm text-text-primary">{event.provenance.sourceRecordId}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium uppercase tracking-wide text-text-muted">Source version</dt>
@@ -157,7 +188,7 @@ function EventDetailContent({ event }: { event: SafetyEventDetail }) {
             </div>
             <div>
               <dt className="text-xs font-medium uppercase tracking-wide text-text-muted">Ingestion batch</dt>
-              <dd className="mt-0.5 font-mono text-sm text-text-primary">{event.provenance.ingestionBatchId}</dd>
+              <dd className="mt-0.5 break-all font-mono text-sm text-text-primary">{event.provenance.ingestionBatchId}</dd>
             </div>
           </dl>
         </Section>

@@ -51,6 +51,12 @@ export class FixtureEventRepository implements EventRepository {
     return { items, total: filtered.length, page: params.page, pageSize: params.pageSize };
   }
 
+  /** Example data is read-only: a report must never look saved when it isn't.
+   * The Events page doesn't offer reporting while this repository is active. */
+  async report(): Promise<SafetyEventDetail> {
+    throw new Error('Sign in to report an event.');
+  }
+
   async getById(id: string): Promise<SafetyEventDetail | null> {
     await this.delay();
     const summary = FIXTURE_EVENTS.find((event) => event.id === id);

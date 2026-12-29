@@ -4,10 +4,11 @@ import {
   type EventSummaryResponse,
   getEvent,
   listEvents,
+  reportEvent,
 } from '../../services/api/events';
 import { listSites } from '../../services/api/sites';
 import type { Page } from '../../types/common';
-import type { SafetyEventDetail, SafetyEventSummary } from '../../types/events';
+import type { ReportEventInput, SafetyEventDetail, SafetyEventSummary } from '../../types/events';
 import { formatCanonicalLabel } from './eventStatus';
 import type { EventListParams, EventRepository, SiteOption } from './eventRepository';
 
@@ -38,7 +39,8 @@ export class ApiEventRepository implements EventRepository {
       organizationId: this.organizationId,
       page: params.page,
       pageSize: params.pageSize,
-      status: params.status,
+      // The backend stores every status upper-cased and matches it exactly.
+      status: params.status?.toUpperCase(),
       search: params.search,
       siteId: params.site,
     });
@@ -63,6 +65,24 @@ export class ApiEventRepository implements EventRepository {
     }
   }
 
+  async report(input: ReportEventInput, idempotencyKey: string): Promise<SafetyEventDetail> {
+    const stored = await reportEvent(
+      this.organizationId,
+      {
+        event_type: input.type,
+        category: input.category,
+        event_time: input.occurredAt,
+        description: input.description,
+        site_id: input.siteId,
+        location: input.location,
+        severity: input.severity,
+        potential_severity: input.potentialSeverity,
+      },
+      idempotencyKey,
+    );
+    return toDetail(stored);
+  }
+
   async listSiteOptions(): Promise<SiteOption[]> {
     const sites = await listSites(this.organizationId);
     return sites.map((site) => ({ value: site.id, label: site.name }));
@@ -70,6 +90,10 @@ export class ApiEventRepository implements EventRepository {
 }
 
 function toSummary(event: EventSummaryResponse): SafetyEventSummary {
+  return { ...toCommon(event), sourceSystem: event.source_system };
+}
+
+function toCommon(event: EventSummaryResponse | EventDetailResponse): Omit<SafetyEventSummary, 'sourceSystem'> {
   return {
     id: event.id,
     date: event.event_time,
@@ -78,14 +102,18 @@ function toSummary(event: EventSummaryResponse): SafetyEventSummary {
     subtype: event.event_subtype ?? undefined,
     site: event.site_name ?? 'Unassigned site',
     status: event.status ?? 'Unspecified',
-    sourceSystem: event.source_system,
   };
 }
 
 function toDetail(event: EventDetailResponse): SafetyEventDetail {
   return {
-    ...toSummary(event),
+    ...toCommon(event),
+    // The detail response carries the source only in its provenance.
+    sourceSystem: event.provenance.source_system,
     narrative: event.description ?? 'No narrative was recorded for this event.',
+    location: event.location ?? undefined,
+    severity: event.severity ?? undefined,
+    potentialSeverity: event.potential_severity ?? undefined,
     // No real evidence/knowledge relationship exists yet — see this
     // module's own docstring. InsightPanel renders this combination as
     // "insufficient evidence", never as a fabricated finding.

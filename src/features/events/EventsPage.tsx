@@ -1,6 +1,8 @@
-import { Info } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Info, Plus } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
+import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { FilterBar } from '../../components/ui/FilterBar';
@@ -16,6 +18,8 @@ import type { AsyncState, Page } from '../../types/common';
 import type { EventStatus, SafetyEventSummary } from '../../types/events';
 import { eventStatusLabel, eventStatusTone } from './eventStatus';
 import type { SiteOption } from './eventRepository';
+import { REPORT_EVENT_PARAM } from './reportEventLink';
+import { ReportEventDrawer } from './ReportEventDrawer';
 import { useEventRepository } from './useEventRepository';
 
 const PAGE_SIZE = 10;
@@ -43,6 +47,14 @@ const STATUS_OPTIONS: { value: EventStatus | ''; label: string }[] = [
 export function EventsPage() {
   const repository = useEventRepository();
   const navigate = useNavigate();
+  const { hasPermission, organization } = useAuth();
+  const canReport = hasPermission('safety_data:write') && !repository.isFixtureBacked;
+
+  // The form's open state lives in the URL, so it can be linked to (from Home,
+  // or a QR code on site) and a phone's Back button closes it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const reportOpen = canReport && searchParams.has(REPORT_EVENT_PARAM);
+  const closeReport = useCallback(() => setSearchParams({}, { replace: true }), [setSearchParams]);
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -108,11 +120,19 @@ export function EventsPage() {
 
   return (
     <PageContainer>
-      <div>
-        <h1 className="text-xl font-semibold text-navy-900">Events</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          A record of safety events across your organization — incidents, observations, and near misses.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-navy-900">Events</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            A record of safety events across your organization — incidents, observations, and near misses.
+          </p>
+        </div>
+        {canReport && (
+          <Button onClick={() => setSearchParams({ [REPORT_EVENT_PARAM]: '1' })}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Report an event
+          </Button>
+        )}
       </div>
 
       {repository.isFixtureBacked && (
@@ -200,6 +220,16 @@ export function EventsPage() {
           </>
         )}
       </Section>
+
+      {canReport && (
+        <ReportEventDrawer
+          // A draft belongs to the organization it was started in.
+          key={organization?.id}
+          isOpen={reportOpen}
+          onClose={closeReport}
+          onReported={(event) => navigate(`/events/${event.id}`, { replace: true, state: { justReported: true } })}
+        />
+      )}
     </PageContainer>
   );
 }

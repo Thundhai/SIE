@@ -105,9 +105,11 @@ OPENAPI_TAGS = [
     {
         "name": "events",
         "description": (
-            "Human-facing, tenant-isolated read access to the enterprise `SafetyEvent` population "
+            "Human-facing, tenant-isolated access to the enterprise `SafetyEvent` population "
             "— list (filtered, searched, paginated) and single-event detail with provenance "
-            "(human or machine, `safety_data:read`). See `docs/ENTERPRISE_API.md`."
+            "(human or machine, `safety_data:read`), and a person's own report of an incident, "
+            "near miss or observation (human only, `safety_data:write`). "
+            "See `docs/ENTERPRISE_API.md`."
         ),
     },
     {

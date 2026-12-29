@@ -98,6 +98,13 @@ describe('EventsPage — real API path', () => {
     );
   });
 
+  it('filters by status in the upper case the backend stores', async () => {
+    vi.mocked(listEvents).mockResolvedValue(ONE_EVENT);
+    renderPage();
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'under_review');
+    await waitFor(() => expect(listEvents).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'UNDER_REVIEW' })));
+  });
+
   it('re-queries the real API for page 2 via pagination', async () => {
     vi.mocked(listEvents).mockResolvedValue({ ...ONE_EVENT, total: 25, page: 1, page_size: 10 });
 
