@@ -65,6 +65,14 @@ class OrganizationMembership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     organization: Mapped["Organization"] = relationship(back_populates="memberships")  # noqa: F821
 
     @property
+    def user_name(self) -> str:
+        return self.user.name
+
+    @property
+    def user_email(self) -> str:
+        return self.user.email
+
+    @property
     def is_active(self) -> bool:
         return self.status == MembershipStatus.ACTIVE
 

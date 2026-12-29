@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../auth/AuthContext';
 import type { AuthContextValue } from '../../auth/types';
+import { ApiError } from '../../services/api/errors';
 import { AdministrationPage } from './AdministrationPage';
 
-vi.mock('../../services/api/organizations', () => ({
+vi.mock('../../services/api/organizations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/api/organizations')>()),
   getOrganization: vi.fn(),
 }));
 vi.mock('../../services/api/invitations', async (importOriginal) => ({
@@ -15,13 +17,14 @@ vi.mock('../../services/api/invitations', async (importOriginal) => ({
 }));
 vi.mock('../../services/api/administration', () => ({
   listSites: vi.fn(),
+  createSite: vi.fn(),
   listMembers: vi.fn(),
   listActiveGoverningStandards: vi.fn(),
   listApiClients: vi.fn(),
 }));
 
 import { getOrganization } from '../../services/api/organizations';
-import { listActiveGoverningStandards, listApiClients, listMembers, listSites } from '../../services/api/administration';
+import { createSite, listActiveGoverningStandards, listApiClients, listMembers, listSites } from '../../services/api/administration';
 import { createInvitation, listInvitations } from '../../services/api/invitations';
 
 const ORGANIZATION = { id: 'org-1', name: 'Test Org', industry: 'manufacturing', country: 'US', status: 'active' };
@@ -176,5 +179,67 @@ describe('AdministrationPage', () => {
 
     await waitFor(() => expect(listInvitations).toHaveBeenCalledWith('org-2', expect.anything()));
     expect(screen.queryByTestId('invitation-link')).not.toBeInTheDocument();
+  });
+
+  it('shows members by name, email and readable role, and never by id when there is a name', async () => {
+    vi.mocked(getOrganization).mockResolvedValue(ORGANIZATION);
+    vi.mocked(listMembers).mockResolvedValue([
+      { id: 'm1', user_id: 'user-1', user_name: 'Ada Obi', user_email: 'ada@example.com', organization_id: 'org-1', role: 'HSE_MANAGER', status: 'ACTIVE' },
+    ]);
+    renderWithAuth(['users:read']);
+
+    expect(await screen.findByText('Ada Obi')).toBeInTheDocument();
+    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    expect(screen.getByText('HSE manager')).toBeInTheDocument();
+    expect(screen.queryByText('user-1')).not.toBeInTheDocument();
+  });
+
+  describe('adding a site', () => {
+    const SITE = { id: 's9', organization_id: 'org-1', name: 'North Yard', location: 'Leeds', country: null, status: 'active' };
+
+    it('sends the trimmed details, then shows the site in the list and clears the form', async () => {
+      vi.mocked(getOrganization).mockResolvedValue(ORGANIZATION);
+      vi.mocked(listSites).mockResolvedValue([]);
+      vi.mocked(createSite).mockResolvedValue(SITE);
+      renderWithAuth(['site:read', 'site:manage']);
+
+      expect(await screen.findByText('No sites registered')).toBeInTheDocument();
+      const form = within(screen.getByRole('form', { name: 'Add a site' }));
+      expect(form.getByRole('button', { name: 'Add site' })).toBeDisabled();
+      await userEvent.type(form.getByLabelText('New site name'), '  North Yard ');
+      await userEvent.type(form.getByLabelText('Location (optional)'), 'Leeds');
+      await userEvent.click(form.getByRole('button', { name: 'Add site' }));
+
+      expect(await screen.findByRole('cell', { name: 'North Yard' })).toBeInTheDocument();
+      expect(createSite).toHaveBeenCalledWith('org-1', { name: 'North Yard', location: 'Leeds' });
+      expect(screen.getByRole('status')).toHaveTextContent('North Yard was added');
+      expect(form.getByLabelText('New site name')).toHaveValue('');
+    });
+
+    it('explains a refusal and keeps what was typed', async () => {
+      vi.mocked(getOrganization).mockResolvedValue(ORGANIZATION);
+      vi.mocked(listSites).mockResolvedValue([SITE]);
+      vi.mocked(createSite).mockRejectedValue(
+        new ApiError('This organization already has a site called "North Yard".', { status: 409, code: 'SITE_NAME_TAKEN' }),
+      );
+      renderWithAuth(['site:read', 'site:manage']);
+
+      const name = await screen.findByLabelText('New site name');
+      await userEvent.type(name, 'North Yard');
+      await userEvent.click(screen.getByRole('button', { name: 'Add site' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('already has a site called');
+      expect(name).toHaveValue('North Yard');
+      expect(screen.getAllByRole('cell', { name: 'North Yard' })).toHaveLength(1);
+    });
+
+    it('is not offered to someone who may only see sites', async () => {
+      vi.mocked(getOrganization).mockResolvedValue(ORGANIZATION);
+      vi.mocked(listSites).mockResolvedValue([SITE]);
+      renderWithAuth(['site:read']);
+
+      expect(await screen.findByText('North Yard')).toBeInTheDocument();
+      expect(screen.queryByRole('form', { name: 'Add a site' })).not.toBeInTheDocument();
+    });
   });
 });

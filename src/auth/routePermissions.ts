@@ -69,6 +69,7 @@ export const ROUTE_PERMISSIONS = {
  *                  hardened by G3-BE-01 -- enforced on this branch as
  *                  of the G3-2 rebase onto post-G3-BE-01 main; no
  *                  longer a cross-branch gap)
+ *   addSite     -> SITE_MANAGE  (same file, POST)
  *   members     -> USERS_READ   (backend/app/api/v1/memberships.py)
  *   standards   -> STANDARDS_READ (backend/app/api/v1/governing_standards.py)
  *   apiClients  -> USERS_MANAGE (backend/app/api/v1/api_clients.py — the
@@ -85,6 +86,7 @@ export const ROUTE_PERMISSIONS = {
  */
 export const ADMINISTRATION_SECTION_PERMISSIONS = {
   sites: 'site:read',
+  addSite: 'site:manage',
   members: 'users:read',
   standards: 'standards:read',
   apiClients: 'users:manage',

@@ -1,4 +1,5 @@
-import { listMembers } from '../../services/api/organizations';
+import { roleLabel } from '../../auth/roleLabels';
+import { listMembers, memberName, type OrganizationMembership } from '../../services/api/organizations';
 import { ApiError } from '../../services/api/errors';
 import {
   type ActionResponse,
@@ -104,28 +105,22 @@ export class ApiActionRepository implements ActionRepository {
     return sites.map((site) => ({ value: site.id, label: site.name }));
   }
 
-  /**
-   * `GET /organizations/{id}/members` returns `OrganizationMembershipRead`
-   * — `id`/`user_id`/`organization_id`/`role`/`status` only, no name or
-   * email (`backend/app/schemas/organization_membership.py`), and the
-   * backend has no `GET /users`/`GET /users/{id}` endpoint anywhere to
-   * resolve one from. This milestone's own spec (§14) is explicit that
-   * backend changes should be avoided unless integration exposes a
-   * genuine *contract defect* — a name field the membership endpoint
-   * never promised isn't one, so rather than adding a new endpoint or
-   * field, candidates here are labeled honestly by role and a short id
-   * fragment (`"HSE_MANAGER · 3f9a21b0"`), never a fabricated name.
-   * Once an owner is actually assigned, the real name IS shown —
-   * `SafetyActionRead.owner_name` is resolved server-side from the
-   * User row directly (`app/api/v1/actions.py::_to_read`), so only the
-   * *candidate list* for reassignment carries this limitation. See the
-   * milestone's own completion report, "known limitations".
-   */
+  /** Active members, by name. Two people with the same name and role are
+   * told apart by email. */
   async listOwnerOptions(): Promise<ActionOption[]> {
-    const members = await listMembers(this.organizationId);
+    const members = (await listMembers(this.organizationId)).filter((member) => member.status === 'ACTIVE');
+    const label = (member: OrganizationMembership) => `${memberName(member)} · ${roleLabel(member.role)}`;
+    const seen = new Map<string, number>();
+    for (const member of members) seen.set(label(member), (seen.get(label(member)) ?? 0) + 1);
     return members
-      .filter((member) => member.status === 'ACTIVE')
-      .map((member) => ({ value: member.user_id, label: `${member.role} · ${member.user_id.slice(0, 8)}` }));
+      .map((member) => ({
+        value: member.user_id,
+        label:
+          (seen.get(label(member)) ?? 0) > 1 && member.user_email
+            ? `${label(member)} · ${member.user_email}`
+            : label(member),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }
 }
 

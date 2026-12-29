@@ -24,6 +24,7 @@ import {
 } from './invitationFlow';
 import { useOidcSession } from './oidcSession';
 import { persistActiveOrganizationId } from './organizationPersistence';
+import { roleLabel } from './roleLabels';
 
 /**
  * Invitation-based registration (backend: app/api/v1/invitations.py).
@@ -39,18 +40,6 @@ import { persistActiveOrganizationId } from './organizationPersistence';
  * matches the invitation (new account), or with their already-linked
  * account (existing account).
  */
-
-const ROLE_LABELS: Record<string, string> = {
-  ORG_ADMIN: 'Organization administrator',
-  HSE_MANAGER: 'HSE manager',
-  HSE_ANALYST: 'HSE analyst',
-  HSE_USER: 'HSE user',
-  VIEWER: 'Viewer',
-};
-
-export function roleLabel(role: string): string {
-  return ROLE_LABELS[role] ?? role;
-}
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (

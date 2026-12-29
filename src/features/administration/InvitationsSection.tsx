@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { roleLabel } from '../../auth/InvitationPages';
+import { roleLabel } from '../../auth/roleLabels';
 import { ADMINISTRATION_SECTION_PERMISSIONS } from '../../auth/routePermissions';
 import { Section } from '../../components/layout/Section';
 import { Button } from '../../components/ui/Button';
@@ -59,7 +59,6 @@ function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString() : '—';
 }
 
-/** The member API exposes user IDs, not profiles, so the creator is shown the same way. */
 function creatorLabel(creatorId: string | null, currentUserId: string | undefined): string {
   if (!creatorId) return 'System';
   if (creatorId === currentUserId) return 'You';

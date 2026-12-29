@@ -12,7 +12,8 @@ vi.mock('../../services/api/actions', () => ({
 vi.mock('../../services/api/sites', () => ({
   listSites: vi.fn(),
 }));
-vi.mock('../../services/api/organizations', () => ({
+vi.mock('../../services/api/organizations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/api/organizations')>()),
   listMembers: vi.fn(),
 }));
 
@@ -178,14 +179,21 @@ describe('ApiActionRepository', () => {
     expect(options).toEqual([{ value: 'site-1', label: 'North Yard' }]);
   });
 
-  it('listOwnerOptions() labels active members honestly by role and id fragment — never a fabricated name', async () => {
+  it('listOwnerOptions() offers active members by name, adding the email only to tell two apart', async () => {
+    const member = (id: string, user_name: string | undefined, role: string, status = 'ACTIVE') => ({
+      id: `m-${id}`, user_id: id, user_name, user_email: `${id}@example.com`, organization_id: ORG_ID, role, status,
+    });
     vi.mocked(listMembers).mockResolvedValue([
-      { id: 'm1', user_id: 'user-abcdefgh-1234', organization_id: ORG_ID, role: 'HSE_MANAGER', status: 'ACTIVE' },
-      { id: 'm2', user_id: 'user-suspended', organization_id: ORG_ID, role: 'SITE_SUPERVISOR', status: 'SUSPENDED' },
+      member('u1', 'Sam Lee', 'HSE_USER'),
+      member('u2', 'Ada Obi', 'HSE_MANAGER'),
+      member('u3', 'Sam Lee', 'HSE_USER'),
+      member('u4', 'Gone Person', 'VIEWER', 'SUSPENDED'),
     ]);
 
-    const options = await new ApiActionRepository(ORG_ID).listOwnerOptions();
-
-    expect(options).toEqual([{ value: 'user-abcdefgh-1234', label: 'HSE_MANAGER · user-abc' }]);
+    expect(await new ApiActionRepository(ORG_ID).listOwnerOptions()).toEqual([
+      { value: 'u2', label: 'Ada Obi · HSE manager' },
+      { value: 'u1', label: 'Sam Lee · HSE user · u1@example.com' },
+      { value: 'u3', label: 'Sam Lee · HSE user · u3@example.com' },
+    ]);
   });
 });

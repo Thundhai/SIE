@@ -3,11 +3,12 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_organization_or_404
 from app.api.deps_auth import require_permission
+from app.core.errors import ApiError, ErrorCode
 from app.models.organization import Organization
 from app.models.site import Site
 from app.schemas.site import SiteCreate, SiteRead
 from app.services.permissions import Permission
-from app.services.site_service import site_service
+from app.services.site_service import SiteNameTakenError, site_service
 from app.services.tenant_context import TenantContext
 
 router = APIRouter(
@@ -23,7 +24,12 @@ def create_site(
     organization: Organization = Depends(get_organization_or_404),
     db: Session = Depends(get_db),
 ) -> Site:
-    return site_service.create(db, organization_id=organization.id, obj_in=payload)
+    try:
+        return site_service.create(
+            db, organization_id=organization.id, obj_in=payload, actor_user_id=context.user_id
+        )
+    except SiteNameTakenError as exc:
+        raise ApiError(409, ErrorCode.SITE_NAME_TAKEN, str(exc)) from exc
 
 
 @router.get("", response_model=list[SiteRead])

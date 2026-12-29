@@ -56,6 +56,8 @@ class ErrorCode:
     # Adding a user was refused; `details.reason` says why (see
     # app/services/user_provisioning_service.py).
     USER_ADD_REJECTED = "USER_ADD_REJECTED"
+    # The organization already has a site with this name.
+    SITE_NAME_TAKEN = "SITE_NAME_TAKEN"
 
 
 # A reasonable default `code` inferred purely from an ordinary

@@ -43,9 +43,7 @@ export interface SafetyAction {
   status: ActionStatus;
   ownerUserId: string | null;
   /** Resolved server-side (`SafetyActionRead.owner_name`) — always the
-   * real assignee name once an owner is set. See
-   * `ApiActionRepository.listOwnerOptions()`'s own docstring for why
-   * the *candidate list* for reassignment can't offer the same. */
+   * real assignee name once an owner is set. */
   ownerName: string | null;
   dueDate: string | null;
   createdByUserId: string | null;

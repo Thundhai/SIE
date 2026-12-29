@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { roleLabel } from '../../auth/InvitationPages';
+import { roleLabel } from '../../auth/roleLabels';
 import { ADMINISTRATION_SECTION_PERMISSIONS } from '../../auth/routePermissions';
 import { Section } from '../../components/layout/Section';
 import { Button } from '../../components/ui/Button';
