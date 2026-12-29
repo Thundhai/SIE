@@ -87,8 +87,11 @@ def test_declared_paths_match_the_actual_registered_routes():
     routes but never appear as OpenAPI *paths* of their own -- excluded
     here for exactly that reason, not because they're undocumented API."""
     schema_paths = set(app.openapi()["paths"].keys())
-    from starlette.routing import Route
+    from fastapi.routing import iter_route_contexts
 
     fastapi_doc_ui_paths = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
-    actual_paths = {route.path for route in app.routes if isinstance(route, Route)} - fastapi_doc_ui_paths
+    # `app.routes` holds each included router as one nested entry, so its
+    # endpoints have to be walked rather than read off the top level.
+    actual_paths = {context.path for context in iter_route_contexts(app.routes)} - fastapi_doc_ui_paths
+    assert actual_paths  # an empty walk must never pass for "nothing undocumented"
     assert schema_paths == actual_paths
