@@ -7,8 +7,8 @@ export interface OverlayProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  /** `'center'` (Modal) or `'right'` (Drawer). */
-  placement: 'center' | 'right';
+  /** `'center'` (Modal), `'right'` (Drawer) or `'left'` (the phone menu). */
+  placement: 'center' | 'right' | 'left';
 }
 
 /**
@@ -58,6 +58,7 @@ export function Overlay({ isOpen, onClose, title, children, placement }: Overlay
           'relative z-10 flex flex-col bg-surface shadow-lg outline-none',
           placement === 'center' && 'm-auto max-h-[85vh] w-full max-w-lg rounded-lg border border-border',
           placement === 'right' && 'ml-auto h-full w-full max-w-md border-l border-border',
+          placement === 'left' && 'mr-auto h-full w-72 max-w-[85vw] border-r border-border',
         )}
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
