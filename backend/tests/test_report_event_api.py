@@ -167,6 +167,27 @@ def test_a_wrong_value_is_refused_and_nothing_is_stored(client, db_session, repo
     assert _events(db_session, org) == []
 
 
+@pytest.mark.parametrize(
+    ("event_type", "category", "field", "accepted"),
+    [
+        ("INCIDENT", None, "severity", True),
+        ("INCIDENT", None, "potential_severity", False),
+        ("NEAR_MISS", None, "severity", False),
+        ("NEAR_MISS", None, "potential_severity", True),
+        ("OBSERVATION", "UNSAFE_ACT", "severity", False),
+        ("OBSERVATION", "UNSAFE_ACT", "potential_severity", True),
+        ("OBSERVATION", "POSITIVE_OBSERVATION", "potential_severity", False),
+    ],
+)
+def test_only_the_severity_that_fits_the_type_is_accepted(
+    client, db_session, reporter, event_type, category, field, accepted
+):
+    org, user = reporter
+    response = _report(client, org, user, event_type=event_type, category=category, **{field: "HIGH"})
+    assert response.status_code == (201 if accepted else 422), response.text
+    assert len(_events(db_session, org)) == accepted
+
+
 def test_a_clock_a_little_fast_is_tolerated(client, db_session, reporter):
     org, user = reporter
     assert _report(client, org, user, event_time=_in(minutes=2)).status_code == 201

@@ -116,6 +116,19 @@ class SafetyEventReportCreate(BaseModel):
             raise ValueError(f"category must be one of {sorted(allowed)} for {self.event_type.value}")
         return self
 
+    @model_validator(mode="after")
+    def _severity_fits_the_type(self) -> "SafetyEventReportCreate":
+        """An incident had an outcome; anything else only could have had
+        one, and a positive observation has neither."""
+        if self.event_type == ReportableEventType.INCIDENT:
+            if self.potential_severity is not None:
+                raise ValueError("an INCIDENT takes severity, not potential_severity")
+        elif self.severity is not None:
+            raise ValueError(f"{self.event_type.value} takes potential_severity, not severity")
+        if self.category == "POSITIVE_OBSERVATION" and self.potential_severity is not None:
+            raise ValueError("a POSITIVE_OBSERVATION has no severity")
+        return self
+
 
 class SafetyEventSummaryRead(BaseModel):
     """One row of `GET /events` — narrower than `SafetyEventDetailRead`:

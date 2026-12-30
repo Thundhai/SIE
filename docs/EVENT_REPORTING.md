@@ -20,7 +20,7 @@ SIE sets the rest: status `OPEN`, source `SIE`, a reference and the reported tim
 
 - **API:** `POST /api/v1/events?organization_id=...` (`backend/app/api/v1/events.py`), human only, `safety_data:write`.
 - **One write path:** it uses the same `safety_event_ingestion_service` as integrations, so reports count in intelligence like any other event.
-- **Strict:** a wrong value is refused (422) rather than stored and flagged. That includes a future time or a time without a UTC offset.
+- **Strict:** a wrong value is refused (422) rather than stored and flagged. That includes a future time, a time without a UTC offset, or the severity field that belongs to another type.
 - **Categories:** `REPORT_CATEGORIES` in `backend/app/schemas/events.py`, mirrored by `src/features/events/eventReport.ts`. The values match what Commercial Core's indicators look for ("vehicle", "injury", "property_damage", "unsafe"). There is no "other" value: it would group unrelated events into a false recurring pattern.
 - **Sending twice:** the form sends an `Idempotency-Key`, so repeating a report after a lost connection returns the first event.
 - **Audit:** `SAFETY_EVENT_REPORTED`, with the reporter as `user_id`, committed together with the event. It never contains the description.
