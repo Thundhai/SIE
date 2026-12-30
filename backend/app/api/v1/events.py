@@ -1,5 +1,5 @@
-"""Human-facing Events read API — SIE Enterprise Read API & Browser
-Integration Foundation v0.1.
+"""Human-facing Events API — reads from SIE Enterprise Read API & Browser
+Integration Foundation v0.1, plus reporting (`POST /events`, below).
 
     Browser
        |
@@ -41,6 +41,15 @@ existence (§17 "Event ID isolation").
 key, so two events sharing the same `event_time` (not uncommon for
 batch-ingested data) never reorder between identical requests.
 
+**Reporting (`POST /events`).** A signed-in person reports an incident,
+near miss or observation under the existing `SAFETY_DATA_WRITE`
+permission (every role but `VIEWER`). It goes through the same
+`safety_event_ingestion_service` as machine ingestion, so there is still
+one way an event is written, validated and stamped with provenance.
+Human only: an integration keeps using `POST /data/ingestion`, whose
+source, batch and version rules this route does not apply. The reporter
+is recorded on the audit row, in the same transaction as the event.
+
 **No second event model, no fabricated relationships.** Response
 shapes are `app/schemas/events.py`, built directly from the real
 `SafetyEvent`/`Site`/`DataSource` columns — see that module's own
@@ -51,15 +60,19 @@ deliberately absent rather than invented.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_db
 from app.api.deps_context import RequestContext, require_context_permission
 from app.api.deps_rate_limit import RateLimitClass, require_rate_limit
+from app.core.idempotency import check_and_replay, compute_request_hash, store_response
+from app.intelligence.adapters import GenericJSONAdapter
+from app.intelligence.ingestion_service import safety_event_ingestion_service
+from app.intelligence.schemas import RawSafetyEventPayload
 from app.models.data_source import DataSource
 from app.models.project import Project
 from app.models.safety_event import SafetyEvent
@@ -67,13 +80,20 @@ from app.schemas.events import (
     EventListRead,
     EventProvenanceRead,
     SafetyEventDetailRead,
+    SafetyEventReportCreate,
     SafetyEventSummaryRead,
 )
+from app.services.audit_service import AuditAction, audit_service
 from app.services.permissions import Permission
+from app.services.safety_action_service import action_mutation_transaction, validate_site_reference
 
 router = APIRouter(prefix="/events", tags=["events"])
 
 _SEARCH_MAX_LENGTH = 200
+_ENDPOINT_REPORT = "POST /events"
+#: `source_system` of every event a person reports here.
+REPORT_SOURCE_SYSTEM = "SIE"
+_report_adapter = GenericJSONAdapter()
 
 
 def _to_summary_read(event: SafetyEvent) -> SafetyEventSummaryRead:
@@ -135,6 +155,96 @@ def _to_detail_read(
             correlation_id=event.correlation_id,
         ),
     )
+
+
+@router.post(
+    "",
+    response_model=SafetyEventDetailRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_rate_limit(RateLimitClass.WRITE))],
+)
+def report_event(
+    body: SafetyEventReportCreate,
+    organization_id: uuid.UUID = Query(...),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    context: RequestContext = Depends(require_context_permission(Permission.SAFETY_DATA_WRITE)),
+    db: Session = Depends(get_db),
+) -> SafetyEventDetailRead:
+    if context.is_machine:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Reporting an event is for signed-in people. Integrations use POST /data/ingestion.",
+        )
+    if body.site_id is not None:
+        validate_site_reference(db, organization_id=organization_id, site_id=body.site_id)
+
+    request_hash = compute_request_hash(body.model_dump_json().encode("utf-8"))
+    lookup = check_and_replay(
+        db,
+        endpoint=_ENDPOINT_REPORT,
+        idempotency_key=idempotency_key,
+        request_hash=request_hash,
+        organization_id=organization_id,
+        user_id=context.user_id,
+    )
+    if lookup.is_replay:
+        return SafetyEventDetailRead.model_validate(lookup.response_body)
+
+    payload = RawSafetyEventPayload(
+        event_type=body.event_type.value,
+        event_subtype=body.category,
+        event_time=body.event_time.astimezone(timezone.utc).isoformat(),
+        reported_time=datetime.now(timezone.utc).isoformat(),
+        site_id=body.site_id,
+        location=body.location,
+        severity=body.severity.value if body.severity is not None else None,
+        potential_severity=body.potential_severity.value if body.potential_severity is not None else None,
+        status="OPEN",
+        description=body.description,
+        source_system=REPORT_SOURCE_SYSTEM,
+        source_record_id=str(uuid.uuid4()),
+    )
+
+    # The event, its audit row (which names the reporter) and the
+    # idempotency record commit together or not at all.
+    with action_mutation_transaction(db):
+        result = safety_event_ingestion_service.ingest_event(
+            db,
+            organization_id=organization_id,
+            payload=payload,
+            adapter=_report_adapter,
+            audit=False,
+            commit=False,
+        )
+        event = db.get(SafetyEvent, result.event_id)
+        audit_service.log(
+            db,
+            action=AuditAction.SAFETY_EVENT_REPORTED,
+            resource_type="SafetyEvent",
+            resource_id=event.id,
+            organization_id=organization_id,
+            user_id=context.user_id,
+            # Never the description: it is free text about people.
+            metadata={
+                "event_type": event.event_type,
+                "event_subtype": event.event_subtype,
+                "site_id": str(event.site_id) if event.site_id is not None else None,
+            },
+            commit=False,
+        )
+        response = _to_detail_read(event, data_source_name=None)
+        store_response(
+            db,
+            endpoint=_ENDPOINT_REPORT,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+            response_status_code=status.HTTP_201_CREATED,
+            response_body=response.model_dump(mode="json"),
+            organization_id=organization_id,
+            user_id=context.user_id,
+            commit=False,
+        )
+    return response
 
 
 @router.get(
@@ -252,4 +362,4 @@ def get_event(
     return _to_detail_read(event, data_source_name=data_source_name, attributed_project_name=attributed_project_name)
 
 
-__all__ = ["router"]
+__all__ = ["REPORT_SOURCE_SYSTEM", "router"]

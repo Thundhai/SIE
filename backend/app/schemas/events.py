@@ -1,13 +1,15 @@
 """Human-facing Events read API schemas — SIE Enterprise Read API &
 Browser Integration Foundation v0.1.
 
-Read-only response shapes for `GET /api/v1/events` and
+Response shapes for `GET /api/v1/events` and
 `GET /api/v1/events/{event_id}` (see `app/api/v1/events.py`), built
 directly from the existing, unmodified `SafetyEvent` model
 (`app/models/safety_event.py`) — no second, competing event model
 invented for the frontend. Distinct from
 `app.schemas.intelligence.SafetyEventCreate`, which is the machine-client
-*ingestion* write schema; this module is read-only and human-facing.
+*ingestion* write schema; this module is human-facing. Its one write
+shape is `SafetyEventReportCreate`, a person's own report
+(`POST /api/v1/events`).
 
 **Evidence/knowledge references are deliberately absent from
 `SafetyEventDetailRead`.** `SafetyEvent` has no relationship to a
@@ -28,9 +30,104 @@ as an honest "insufficient evidence" state (see
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from enum import Enum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.intelligence.enums import SafetyEventType, SeverityLevel
+
+
+class ReportableEventType(str, Enum):
+    """What a person can report. The other `SafetyEventType` domains
+    (training, permits, equipment, ...) are records other systems own and
+    send through ingestion."""
+
+    INCIDENT = SafetyEventType.INCIDENT.value
+    NEAR_MISS = SafetyEventType.NEAR_MISS.value
+    OBSERVATION = SafetyEventType.OBSERVATION.value
+
+
+#: The categories each type accepts, stored as `event_subtype`. The values
+#: are the ones Commercial Core's indicators already match on ("vehicle",
+#: "injury", "property_damage", "unsafe"), so a report counts there. There is
+#: no "OTHER": a report that fits none leaves the category out, so unrelated
+#: events are never grouped into one false recurring pattern.
+REPORT_CATEGORIES: dict[ReportableEventType, frozenset[str]] = {
+    ReportableEventType.INCIDENT: frozenset(
+        {
+            "INJURY",
+            "VEHICLE_INCIDENT",
+            "PROPERTY_DAMAGE",
+            "DROPPED_OBJECT",
+            "SLIP_TRIP_FALL",
+            "FALL_FROM_HEIGHT",
+            "FIRE",
+            "SPILL_OR_RELEASE",
+        }
+    ),
+    ReportableEventType.NEAR_MISS: frozenset(
+        {
+            "VEHICLE_NEAR_MISS",
+            "DROPPED_OBJECT",
+            "SLIP_TRIP_FALL",
+            "FALL_FROM_HEIGHT",
+            "FIRE",
+            "SPILL_OR_RELEASE",
+        }
+    ),
+    ReportableEventType.OBSERVATION: frozenset({"UNSAFE_ACT", "UNSAFE_CONDITION", "POSITIVE_OBSERVATION"}),
+}
+
+#: Allows for a reporting device whose clock runs slightly fast.
+_FUTURE_TOLERANCE = timedelta(minutes=5)
+
+
+class SafetyEventReportCreate(BaseModel):
+    """A person's report of something that happened.
+
+    Strict, unlike the ingestion schema: a person is there to correct a
+    wrong value, so it is refused (422) rather than stored and flagged. The
+    server sets the source, the reference, the reported time and the status;
+    none of them can be sent."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    event_type: ReportableEventType
+    category: str | None = Field(default=None, max_length=100)
+    event_time: AwareDatetime
+    description: str = Field(..., min_length=1, max_length=5000)
+    site_id: uuid.UUID | None = None
+    location: str | None = Field(default=None, max_length=255)
+    severity: SeverityLevel | None = None
+    potential_severity: SeverityLevel | None = None
+
+    @field_validator("event_time")
+    @classmethod
+    def _not_in_the_future(cls, value: datetime) -> datetime:
+        if value > datetime.now(timezone.utc) + _FUTURE_TOLERANCE:
+            raise ValueError("event_time cannot be in the future")
+        return value
+
+    @model_validator(mode="after")
+    def _category_belongs_to_the_type(self) -> "SafetyEventReportCreate":
+        allowed = REPORT_CATEGORIES[self.event_type]
+        if self.category is not None and self.category not in allowed:
+            raise ValueError(f"category must be one of {sorted(allowed)} for {self.event_type.value}")
+        return self
+
+    @model_validator(mode="after")
+    def _severity_fits_the_type(self) -> "SafetyEventReportCreate":
+        """An incident had an outcome; anything else only could have had
+        one, and a positive observation has neither."""
+        if self.event_type == ReportableEventType.INCIDENT:
+            if self.potential_severity is not None:
+                raise ValueError("an INCIDENT takes severity, not potential_severity")
+        elif self.severity is not None:
+            raise ValueError(f"{self.event_type.value} takes potential_severity, not severity")
+        if self.category == "POSITIVE_OBSERVATION" and self.potential_severity is not None:
+            raise ValueError("a POSITIVE_OBSERVATION has no severity")
+        return self
 
 
 class SafetyEventSummaryRead(BaseModel):

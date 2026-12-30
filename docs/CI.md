@@ -8,6 +8,25 @@ independently verified rather than relying only on locally reported
 results. It does not add, change, redesign, or skip any of those checks
 — it runs the exact commands a contributor already runs locally.
 
+## Running the checks locally (what we rely on now)
+
+GitHub Actions has started no jobs since 2026-11-09: the account is locked
+for billing. Until that changes, run the same checks before every push:
+
+```bash
+scripts/check.sh            # backend, frontend, secrets scan
+scripts/check.sh --codeql   # the same, plus CodeQL
+```
+
+It runs what the workflows below run, against real PostgreSQL 16 with
+pgvector, and prints PASS or FAIL for each check. It uses its own databases
+(`sie_check`, `sie_check_test`) and never touches any other. The secrets and
+CodeQL scans see commits only, so commit first.
+
+Unlike GitHub's, a local result isn't recorded anywhere by itself. Put it in
+the pull request, with the commit it was run on. The checks required on
+`main` stay red, so merging takes an administrator.
+
 ## What CI checks
 
 ### Backend job

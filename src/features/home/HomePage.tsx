@@ -1,6 +1,8 @@
+import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
+import { Button } from '../../components/ui/Button';
 import { PageContainer } from '../../components/layout/PageContainer';
 import { Section } from '../../components/layout/Section';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -20,6 +22,7 @@ import { getAnalyticsSummary, type AnalyticsSummary, type RiskSignal } from '../
 import { listEvents, type EventSummaryResponse } from '../../services/api/events';
 import { getEnterpriseIntelligence, type EnterpriseIntelligence } from '../../services/api/intelligence';
 import { eventStatusLabel, eventStatusTone, formatCanonicalLabel } from '../events/eventStatus';
+import { REPORT_EVENT_PATH } from '../events/reportEventLink';
 import type { AsyncState, StatusTone } from '../../types/common';
 
 const SUFFICIENCY_LABEL: Record<string, string> = {
@@ -113,9 +116,17 @@ export function HomePage() {
 
   return (
     <PageContainer>
-      <div>
-        <h1 className="text-xl font-semibold text-navy-900">Home</h1>
-        <p className="mt-1 text-sm text-text-secondary">What needs your attention right now.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-navy-900">Home</h1>
+          <p className="mt-1 text-sm text-text-secondary">What needs your attention right now.</p>
+        </div>
+        {auth.organization && auth.hasPermission('safety_data:write') && (
+          <Button onClick={() => navigate(REPORT_EVENT_PATH)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Report an event
+          </Button>
+        )}
       </div>
 
       {!auth.organization && (

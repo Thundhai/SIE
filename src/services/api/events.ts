@@ -46,7 +46,8 @@ export interface EventProvenanceResponse {
   correlation_id: string | null;
 }
 
-export interface EventDetailResponse extends EventSummaryResponse {
+/** `source_system`/`source_record_id` are in `provenance` here, not at the top level. */
+export interface EventDetailResponse extends Omit<EventSummaryResponse, 'source_system' | 'source_record_id'> {
   organization_id: string;
   period_end: string | null;
   reported_time: string | null;
@@ -86,6 +87,33 @@ export function listEvents(params: ListEventsParams): Promise<EventListResponse>
       search,
     },
     signal,
+  });
+}
+
+export interface ReportEventBody {
+  event_type: string;
+  category?: string;
+  event_time: string;
+  description: string;
+  site_id?: string;
+  location?: string;
+  severity?: string;
+  potential_severity?: string;
+}
+
+/** `POST /events` — a signed-in person's own report. `idempotencyKey` is
+ * required for the same reason as `createAction`'s: sending one report twice
+ * must not create two events. */
+export function reportEvent(
+  organizationId: string,
+  body: ReportEventBody,
+  idempotencyKey: string,
+): Promise<EventDetailResponse> {
+  return apiRequest<EventDetailResponse>('/events', {
+    method: 'POST',
+    query: { organization_id: organizationId },
+    body,
+    headers: { 'Idempotency-Key': idempotencyKey },
   });
 }
 

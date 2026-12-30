@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -75,6 +75,16 @@ describe('AppShell', () => {
     expect(screen.getByText('Home content')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Events' }));
     expect(screen.getByText('Events content')).toBeInTheDocument();
+  });
+
+  it('opens the same navigation from the header menu button and closes it after a choice', async () => {
+    renderShell();
+    await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const menu = within(screen.getByRole('dialog', { name: 'Menu' }));
+    expect(menu.getAllByRole('link')).toHaveLength(8);
+    await userEvent.click(menu.getByRole('link', { name: 'Events' }));
+    expect(screen.getByText('Events content')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('reads organization/user identity from AuthContext, never hardcoded', () => {

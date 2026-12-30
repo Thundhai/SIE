@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Loader2, Menu } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { useOidcSession } from '../../auth/oidcSession';
 import { useOrganizationSwitch } from '../../auth/OrganizationSwitchProvider';
@@ -36,7 +36,7 @@ import { Select } from '../ui/Select';
  * module's own docstring for the full switch sequence and why no raw
  * organization UUID is ever shown as the primary label here).
  */
-export function Header() {
+export function Header({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const auth = useAuth();
   const oidc = useOidcSession();
   const { switchState, switchErrorMessage, switchOrganization } = useOrganizationSwitch();
@@ -45,14 +45,24 @@ export function Header() {
   const canSwitch = auth.isAuthenticated && auth.memberships.length > 1;
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-6">
-      <div className="flex items-center gap-2.5">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {onOpenMenu && (
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-label="Open menu"
+            className="-ml-2 rounded-md p-2 text-text-secondary hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 md:hidden"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
         {canSwitch ? (
           <>
             <Select
               label="Organization"
               hideLabel
-              className="w-56 py-1.5 text-sm"
+              className="max-w-40 py-1.5 text-sm sm:w-56 sm:max-w-none"
               value={auth.organization?.id ?? ''}
               disabled={isSwitching}
               onChange={(event) => void switchOrganization(event.target.value)}
@@ -71,15 +81,15 @@ export function Header() {
             )}
           </>
         ) : auth.organization ? (
-          <p className="text-sm font-medium text-text-primary">{auth.organization.name}</p>
+          <p className="truncate text-sm font-medium text-text-primary">{auth.organization.name}</p>
         ) : (
           <p className="text-sm text-text-muted">No organization context</p>
         )}
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         {auth.isAuthenticated && auth.isDevIdentity && (
-          <span className="rounded-full border border-warning/30 bg-warning-surface px-2.5 py-0.5 text-[11px] font-medium text-warning">
+          <span className="hidden rounded-full border border-warning/30 sm:inline bg-warning-surface px-2.5 py-0.5 text-[11px] font-medium text-warning">
             Development identity
           </span>
         )}
@@ -88,7 +98,7 @@ export function Header() {
             <div className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-700">
               {auth.user.name.slice(0, 1).toUpperCase()}
             </div>
-            <span className="text-sm text-text-secondary">{auth.user.name}</span>
+            <span className="hidden text-sm text-text-secondary sm:inline">{auth.user.name}</span>
           </div>
         ) : (
           <span className="text-sm text-text-muted">Not signed in</span>

@@ -97,8 +97,6 @@ describe('ApiEventRepository', () => {
       site_name: 'North Yard',
       status: 'open',
       severity: null,
-      source_system: 'SafetyCloud',
-      source_record_id: 'REF-1',
       data_quality_status: 'VALID',
       organization_id: ORG_ID,
       period_end: null,
@@ -132,6 +130,7 @@ describe('ApiEventRepository', () => {
 
     expect(detail).not.toBeNull();
     expect(detail?.narrative).toBe('A forklift near miss.');
+    expect(detail?.sourceSystem).toBe('SafetyCloud');
     expect(detail?.finding).toBeNull();
     expect(detail?.evidence).toEqual([]);
     expect(detail?.relatedRecords).toEqual([]);

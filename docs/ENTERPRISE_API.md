@@ -101,6 +101,13 @@ backend (`app/api/v1/data_ingestion.py`, `app/api/v1/predictions.py`).
 `id`, `event_type`, `event_subtype`, `event_time`, `site_id`, `site_name`,
 `status`, `source_system`, `external_reference`, `description`.
 
+### `POST /api/v1/events`
+
+A signed-in person reports an incident, near miss or observation. Requires
+`Permission.SAFETY_DATA_WRITE` in `organization_id` (every role but
+`VIEWER`). Integrations are refused (403) and keep using
+`POST /api/v1/data/ingestion`. See `docs/EVENT_REPORTING.md`.
+
 ### `GET /api/v1/events/{event_id}`
 
 Returns one event's full detail, or `404` — identically whether

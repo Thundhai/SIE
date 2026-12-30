@@ -1,5 +1,5 @@
 import type { Page } from '../../types/common';
-import type { EventStatus, SafetyEventDetail, SafetyEventSummary } from '../../types/events';
+import type { EventStatus, ReportEventInput, SafetyEventDetail, SafetyEventSummary } from '../../types/events';
 
 export interface EventListParams {
   page: number;
@@ -30,6 +30,9 @@ export interface SiteOption {
 export interface EventRepository {
   list(params: EventListParams): Promise<Page<SafetyEventSummary>>;
   getById(id: string): Promise<SafetyEventDetail | null>;
+  /** Records a person's report and returns the stored event. Sending the same
+   * `input` again with the same `idempotencyKey` returns the first event. */
+  report(input: ReportEventInput, idempotencyKey: string): Promise<SafetyEventDetail>;
   /** Candidate values for the Events screen's site filter — real site
    * names/ids from the caller's own organization when backed by the API,
    * the fixture's own example site names otherwise. */

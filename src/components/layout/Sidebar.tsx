@@ -122,10 +122,8 @@ const NAV_GROUPS: NavGroup[] = [
  * across the app.
  */
 export function Sidebar() {
-  const auth = useAuth();
-
   return (
-    <nav aria-label="Primary" className="flex h-full w-(--width-sidebar) shrink-0 flex-col border-r border-border-strong bg-surface">
+    <div className="hidden h-full w-(--width-sidebar) shrink-0 flex-col border-r border-border-strong bg-surface md:flex">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-4">
         <div className="flex h-7 w-7 items-center justify-center rounded-md bg-navy-800 text-[11px] font-bold text-white">
           SIE
@@ -135,46 +133,58 @@ export function Sidebar() {
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-2">
-        {NAV_GROUPS.map((group) => {
-          const visibleItems = group.items.filter(
-            (item) => !item.requiredPermission || auth.hasPermission(item.requiredPermission),
-          );
-          if (visibleItems.length === 0) return null;
+      <PrimaryNav className="flex-1 overflow-y-auto p-2" />
+    </div>
+  );
+}
 
-          return (
-            <div key={group.heading ?? 'home'}>
-              {group.heading && (
-                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">{group.heading}</p>
-              )}
-              <ul className="flex flex-col gap-0.5">
-                {visibleItems.map((item) => {
-                  const Icon = item.icon;
-                  const activeClass = item.accent === 'teal' ? 'bg-teal-50 text-teal-700' : 'bg-navy-50 text-navy-900';
-                  return (
-                    <li key={item.label}>
-                      <NavLink
-                        to={item.href}
-                        end={item.href === '/'}
-                        className={({ isActive }) =>
-                          cn(
-                            'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600',
-                            isActive ? activeClass : 'text-text-secondary hover:bg-surface-muted hover:text-text-primary',
-                          )
-                        }
-                      >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        {item.label}
-                      </NavLink>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
+/** The links themselves — shared by the fixed rail above and the menu a
+ * phone opens from the header (`AppShell.tsx`), so both always offer the
+ * same, permission-filtered set. */
+export function PrimaryNav({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
+  const auth = useAuth();
+
+  return (
+    <nav aria-label="Primary" className={cn('flex flex-col gap-3', className)}>
+      {NAV_GROUPS.map((group) => {
+        const visibleItems = group.items.filter(
+          (item) => !item.requiredPermission || auth.hasPermission(item.requiredPermission),
+        );
+        if (visibleItems.length === 0) return null;
+
+        return (
+          <div key={group.heading ?? 'home'}>
+            {group.heading && (
+              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">{group.heading}</p>
+            )}
+            <ul className="flex flex-col gap-0.5">
+              {visibleItems.map((item) => {
+                const Icon = item.icon;
+                const activeClass = item.accent === 'teal' ? 'bg-teal-50 text-teal-700' : 'bg-navy-50 text-navy-900';
+                return (
+                  <li key={item.label}>
+                    <NavLink
+                      to={item.href}
+                      end={item.href === '/'}
+                      onClick={onNavigate}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                          'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600',
+                          isActive ? activeClass : 'text-text-secondary hover:bg-surface-muted hover:text-text-primary',
+                        )
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {item.label}
+                    </NavLink>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
     </nav>
   );
 }
