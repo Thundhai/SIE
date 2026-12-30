@@ -26,6 +26,7 @@ class AuditAction:
     by `AuditService.log()` — this class is a convenience/typo-guard, not
     an enforced enum (see module docstring)."""
 
+    DOCUMENT_REMOVED = "DOCUMENT_REMOVED"
     KNOWLEDGE_SOURCE_CREATED = "KNOWLEDGE_SOURCE_CREATED"
     KNOWLEDGE_VERIFIED = "KNOWLEDGE_VERIFIED"
     DOCUMENT_CREATED = "DOCUMENT_CREATED"

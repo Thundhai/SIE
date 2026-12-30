@@ -53,6 +53,9 @@ class ErrorCode:
     # An invitation was refused; `details.reason` says why (see
     # app/services/invitation_service.py).
     INVITATION_REJECTED = "INVITATION_REJECTED"
+    # A document upload or removal was refused; `details.reason` says why
+    # (see app/services/document_library_service.py).
+    DOCUMENT_REJECTED = "DOCUMENT_REJECTED"
     # Adding a user was refused; `details.reason` says why (see
     # app/services/user_provisioning_service.py).
     USER_ADD_REJECTED = "USER_ADD_REJECTED"

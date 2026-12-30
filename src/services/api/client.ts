@@ -27,6 +27,7 @@ export type QueryValue = string | number | boolean | undefined | null;
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   query?: Record<string, QueryValue>;
+  /** Sent as JSON, or as it is when it is a `FormData` (a file upload). */
   body?: unknown;
   signal?: AbortSignal;
   /** Extra request headers (e.g. `Idempotency-Key` — see
@@ -49,7 +50,7 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
   return url.toString();
 }
 
-function buildHeaders(hasBody: boolean, extraHeaders?: Record<string, string>): Headers {
+function buildHeaders(hasJsonBody: boolean, extraHeaders?: Record<string, string>): Headers {
   const headers = new Headers();
   // Caller-supplied headers are applied first, so none of them can ever
   // shadow the base headers set below (Content-Type/Accept/the request-
@@ -59,7 +60,7 @@ function buildHeaders(hasBody: boolean, extraHeaders?: Record<string, string>): 
       headers.set(key, value);
     }
   }
-  if (hasBody) {
+  if (hasJsonBody) {
     headers.set('Content-Type', 'application/json');
   }
   headers.set('Accept', 'application/json');
@@ -88,14 +89,16 @@ function buildHeaders(hasBody: boolean, extraHeaders?: Record<string, string>): 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const { method = 'GET', query, body, signal, headers: extraHeaders } = options;
   const url = buildUrl(path, query);
-  const headers = buildHeaders(body !== undefined, extraHeaders);
+  // The browser sets a form's own Content-Type, including its boundary.
+  const isForm = body instanceof FormData;
+  const headers = buildHeaders(body !== undefined && !isForm, extraHeaders);
 
   let response: Response;
   try {
     response = await fetch(url, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
       signal,
     });
   } catch (cause) {

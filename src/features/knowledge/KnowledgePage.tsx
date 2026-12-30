@@ -18,6 +18,7 @@ import {
   type VerificationStatus,
 } from '../../services/api/knowledge';
 import { isPermissionDeniedError } from '../../services/api/errors';
+import { DocumentsSection } from './DocumentsSection';
 import { KnowledgeQuestionPanel } from './KnowledgeQuestionPanel';
 
 export function KnowledgePage() {
@@ -108,6 +109,15 @@ export function KnowledgePage() {
       )}
 
       {!permissionDenied && <KnowledgeQuestionPanel organizationId={auth.organization.id} />}
+
+      {!permissionDenied && (
+        <DocumentsSection
+          key={auth.organization.id}
+          organizationId={auth.organization.id}
+          // Results may quote a document that was just removed.
+          onChanged={() => setResults([])}
+        />
+      )}
 
       {!permissionDenied && loading && <LoadingState label="Loading knowledge sources…" />}
 

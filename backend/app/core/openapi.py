@@ -70,6 +70,7 @@ OPENAPI_TAGS = [
         "name": "ingestion",
         "description": "File upload into the knowledge base (human-authenticated, `knowledge:manage`).",
     },
+    {"name": "documents", "description": "An organization's own documents: upload so they can be searched, list, remove."},
     {"name": "retrieval", "description": "Semantic evidence search over ingested knowledge."},
     {"name": "rag", "description": "Evidence-grounded, citation-validated question answering."},
     {

@@ -57,6 +57,19 @@ describe('apiRequest', () => {
     expect(headers.get('X-SIE-Dev-User-Id')).toBe('user-1');
   });
 
+  it('sends a form as it is, leaving its Content-Type to the browser', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 201 }));
+    global.fetch = fetchMock;
+    const form = new FormData();
+    form.set('title', 'Roof');
+
+    await apiRequest('/documents', { method: 'POST', body: form });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.body).toBe(form);
+    expect((init.headers as Headers).has('Content-Type')).toBe(false);
+  });
+
   it('never sends the dev-identity header when none is configured', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     global.fetch = fetchMock;
