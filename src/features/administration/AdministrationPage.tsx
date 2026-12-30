@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
+import { roleLabel } from '../../auth/roleLabels';
 import { ADMINISTRATION_SECTION_PERMISSIONS } from '../../auth/routePermissions';
 import { PageContainer } from '../../components/layout/PageContainer';
 import { Section } from '../../components/layout/Section';
@@ -7,9 +8,10 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { AddSiteForm } from './AddSiteForm';
 import { AddUserSection } from './AddUserSection';
 import { InvitationsSection } from './InvitationsSection';
-import { getOrganization, type OrganizationMembership } from '../../services/api/organizations';
+import { getOrganization, memberName, type OrganizationMembership } from '../../services/api/organizations';
 import {
   listSites,
   listMembers,
@@ -48,9 +50,6 @@ import type { AsyncState } from '../../types/common';
  * `router.tsx`), which every role has — this page is reachable by any
  * organization member; what each member actually sees inside it is
  * what varies.
- *
- * G3-4 (not this milestone) is where create/edit/invite/rotate/revoke
- * controls get added to these sections — nothing here adds a mutation.
  */
 export function AdministrationPage() {
   const auth = useAuth();
@@ -79,7 +78,7 @@ export function AdministrationPage() {
       </div>
 
       <OrganizationSection organizationId={auth.organization.id} />
-      <SitesSection organizationId={auth.organization.id} />
+      <SitesSection key={`sites-${auth.organization.id}`} organizationId={auth.organization.id} />
       <MembersSection organizationId={auth.organization.id} version={membersVersion} />
       {/* Keyed by organization: switching organizations remounts these, so a
           result (or a one-time link) never shows under another organization. */}
@@ -171,6 +170,14 @@ function SitesSection({ organizationId }: { organizationId: string }) {
             rows={state.data.map((s) => [s.name, s.location ?? '—', s.country ?? '—', s.status])}
           />
         ))}
+      {auth.hasPermission(ADMINISTRATION_SECTION_PERMISSIONS.addSite) && (
+        <AddSiteForm
+          organizationId={organizationId}
+          onAdded={(site) =>
+            setState((current) => (current.status === 'success' ? { ...current, data: [...current.data, site] } : current))
+          }
+        />
+      )}
     </Section>
   );
 }
@@ -200,7 +207,7 @@ function MembersSection({ organizationId, version = 0 }: { organizationId: strin
   return (
     <Section
       title="Users & membership"
-      description="Organization memberships and assigned roles. The current API intentionally exposes user IDs rather than profile details here."
+      description="People in this organization and their roles."
     >
       {state.status === 'loading' && <LoadingState label="Loading members…" />}
       {state.status === 'error' && <ErrorState description={state.message} />}
@@ -209,9 +216,8 @@ function MembersSection({ organizationId, version = 0 }: { organizationId: strin
           <EmptyState title="No members found" description="No organization memberships were returned." />
         ) : (
           <Table
-            headers={['User ID', 'Role', 'Status']}
-            rows={state.data.map((m) => [m.user_id, m.role, m.status])}
-            monoFirst
+            headers={['Name', 'Email', 'Role', 'Status']}
+            rows={state.data.map((m) => [memberName(m), m.user_email ?? '—', roleLabel(m.role), m.status])}
           />
         ))}
     </Section>
@@ -335,7 +341,7 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Table({ headers, rows, monoFirst = false }: { headers: string[]; rows: string[][]; monoFirst?: boolean }) {
+function Table({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[650px] text-left text-sm">
@@ -352,7 +358,7 @@ function Table({ headers, rows, monoFirst = false }: { headers: string[]; rows: 
           {rows.map((row, i) => (
             <tr key={i} className="border-b border-border">
               {row.map((v, j) => (
-                <td key={j} className={'px-3 py-3' + (monoFirst && j === 0 ? ' font-mono text-xs' : '')}>
+                <td key={j} className="px-3 py-3">
                   {v}
                 </td>
               ))}

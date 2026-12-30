@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
 class SiteBase(BaseModel):
@@ -19,7 +20,12 @@ class SiteCreate(SiteBase):
     never smuggle in a different tenant via the request body.
     """
 
-    pass
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
+    @field_validator("location", "country")
+    @classmethod
+    def _blank_is_not_given(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
 
 
 class SiteRead(SiteBase):

@@ -7,6 +7,8 @@ resource, and tenant isolation on the new endpoints themselves).
 
 import uuid
 
+import pytest
+
 from app.models.enums import MembershipStatus
 from app.schemas.organization_membership import OrganizationMembershipCreate
 from app.schemas.user import UserCreate
@@ -205,6 +207,20 @@ def test_list_members_http(client, db_session):
     body = response.json()
     assert len(body) == 1
     assert body[0]["user_id"] == str(admin.id)
+    assert body[0]["user_name"] == "Admin"
+    assert body[0]["user_email"] == "admin2@example.com"
+
+
+@pytest.mark.parametrize("role", ["HSE_ANALYST", "HSE_USER", "VIEWER"])
+def test_names_and_emails_are_not_listed_without_users_read(client, db_session, role):
+    org = create_org(client)
+    user = make_user(db_session, email="reader@example.com", name="Reader")
+    make_membership(db_session, user_id=user.id, organization_id=uuid.UUID(org["id"]), role=role)
+
+    response = client.get(f"/api/v1/organizations/{org['id']}/members", headers=dev_auth_headers(user.id))
+
+    assert response.status_code == 403
+    assert "reader@example.com" not in response.text
 
 
 def test_get_member_http(client, db_session):

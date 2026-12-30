@@ -29,6 +29,10 @@ class OrganizationMembershipRead(BaseModel):
 
     id: uuid.UUID
     user_id: uuid.UUID
+    # So people are shown by name, not id. Every route returning this
+    # already requires users:read or users:manage in the organization.
+    user_name: str
+    user_email: str
     organization_id: uuid.UUID
     role: str
     status: MembershipStatus

@@ -20,7 +20,7 @@ invalid request) rather than surfacing a raw database `IntegrityError`.
 import uuid
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.enums import MembershipStatus
 from app.models.organization_membership import OrganizationMembership
@@ -102,8 +102,9 @@ class OrganizationMembershipService:
     ) -> list[OrganizationMembership]:
         stmt = (
             select(OrganizationMembership)
+            .options(joinedload(OrganizationMembership.user))
             .where(OrganizationMembership.organization_id == organization_id)
-            .order_by(OrganizationMembership.created_at)
+            .order_by(OrganizationMembership.created_at, OrganizationMembership.id)
             .offset(skip)
             .limit(limit)
         )

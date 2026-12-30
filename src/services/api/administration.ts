@@ -1,16 +1,7 @@
 import { apiRequest } from './client';
-import type { Organization, OrganizationMembership } from './organizations';
 
-export interface Site {
-  id: string;
-  organization_id: string;
-  name: string;
-  location: string | null;
-  country: string | null;
-  status: string;
-  created_at: string;
-  updated_at: string;
-}
+export { listMembers } from './organizations';
+export { createSite, listSites, type Site } from './sites';
 
 export interface GoverningStandard {
   id: string;
@@ -47,14 +38,6 @@ export interface ApiClient {
   rotated_at: string | null;
   revoked_at: string | null;
   expires_at: string | null;
-}
-
-export function listSites(organizationId: string, signal?: AbortSignal) {
-  return apiRequest<Site[]>(`/organizations/${organizationId}/sites`, { signal });
-}
-
-export function listMembers(organizationId: string, signal?: AbortSignal) {
-  return apiRequest<OrganizationMembership[]>(`/organizations/${organizationId}/members`, { signal });
 }
 
 export function listActiveGoverningStandards(organizationId: string, signal?: AbortSignal) {

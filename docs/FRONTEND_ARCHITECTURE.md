@@ -386,22 +386,12 @@ the backend's own 403 remains authoritative, and every mutation surfaces
 that 403's message verbatim rather than hiding the failure (see
 `ActionDetailPage.api.test.tsx`'s "unauthorized mutation" tests).
 
-**Assignment picker candidates are labeled by role, not name — a real
-backend contract gap, deliberately not worked around by changing the
-backend.** `GET /organizations/{id}/members` returns
-`OrganizationMembershipRead` — `user_id`/`role`/`status`, no name or
-email (`backend/app/schemas/organization_membership.py`) — and the
-backend has no `GET /users` endpoint anywhere to resolve one from. Adding
-either would be a new backend capability, not a fix to an existing
-contract defect, so `ApiActionRepository.listOwnerOptions()`
-(`src/features/actions/apiActionRepository.ts`) instead labels each
-candidate honestly as `"<role> · <first 8 chars of user_id>"`. This
-affects only the *candidate list* for reassignment — an action that
-already has an owner shows their real name, since
-`SafetyActionRead.owner_name` is resolved server-side
-(`backend/app/api/v1/actions.py::_to_read`) independently of this
-endpoint. See the milestone's own completion report, "known
-limitations".
+**Assignment picker candidates are shown by name and role.**
+`GET /organizations/{id}/members` returns each member's `user_name` and
+`user_email` to callers with `users:read`, and
+`ApiActionRepository.listOwnerOptions()`
+(`src/features/actions/apiActionRepository.ts`) labels candidates
+`"<name> · <role>"`, adding the email only when two would read the same.
 
 **Event Detail's "Related action" area**
 (`src/features/actions/RelatedActionSection.tsx`) queries the real
