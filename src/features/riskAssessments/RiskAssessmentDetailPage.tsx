@@ -24,12 +24,8 @@ import {
   assessmentStatusLabel,
   assessmentStatusTone,
   assessmentTypeLabel,
+  formatAssessmentDate,
 } from './riskAssessmentLabels';
-
-function formatDate(value: string | null): string {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-}
 
 const ASSESSMENT_EDITABLE_STATUSES = new Set(['DRAFT', 'IN_REVIEW']);
 
@@ -194,7 +190,7 @@ function RiskAssessmentDetailContent({
           </p>
           <p className="mt-1 text-sm text-text-secondary">
             {assessmentTypeLabel(assessment.assessment_type)} · {siteName ?? assessmentScopeLabel(assessment.scope)}
-            {assessment.version > 1 ? ` · Version ${assessment.version}` : ''} · {formatDate(assessment.assessment_date)}
+            {assessment.version > 1 ? ` · Version ${assessment.version}` : ''} · {formatAssessmentDate(assessment.assessment_date, 'long')}
           </p>
         </div>
         <div className="flex flex-col items-start gap-3 sm:items-end">

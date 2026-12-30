@@ -46,10 +46,15 @@ export function ProgressAssessment({
   if (!hasPermission(step.permission)) return null;
 
   const unrated = assessment.findings.filter((f) => f.likelihood === null && f.candidate_status !== 'REJECTED').length;
+  const suggested = assessment.findings.filter(
+    (f) => f.candidate_status === 'IDENTIFIED' || f.candidate_status === 'UNDER_REVIEW',
+  ).length;
   const blocker =
-    assessment.findings.length === 0
+    assessment.findings.every((f) => f.candidate_status === 'REJECTED')
       ? 'Add at least one finding first.'
-      : unrated > 0
+      : suggested > 0
+        ? `Accept or reject every suggested finding first: ${suggested} left.`
+        : unrated > 0
         ? `Rate every finding first: ${unrated} still ${unrated === 1 ? 'needs' : 'need'} a rating.`
         : null;
 

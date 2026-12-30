@@ -9,6 +9,7 @@ import type { RiskAssessmentFinding, RiskControl } from '../../services/api/risk
 import { AddControlDialog } from './AddControlDialog';
 import { ControlEffectivenessDialog } from './ControlEffectivenessDialog';
 import { FindingActionsPanel } from './FindingActionsPanel';
+import { CandidateReview } from './CandidateReview';
 import { FindingCloseDialog } from './FindingCloseDialog';
 import { FindingDrawer } from './FindingDrawer';
 import { ResidualRiskDialog } from './ResidualRiskDialog';
@@ -193,6 +194,15 @@ function FindingExpandedDetail({
 
   return (
     <div className="flex flex-col gap-5">
+      {canEdit && (finding.candidate_status === 'IDENTIFIED' || finding.candidate_status === 'UNDER_REVIEW') && (
+        <CandidateReview
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          findingId={finding.id}
+          onReviewed={onFindingChanged}
+        />
+      )}
+      {finding.candidate_status === 'REJECTED' && <p className="text-sm text-text-secondary">This suggestion was rejected.</p>}
       {canRate && (
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => setDialog('edit')}>

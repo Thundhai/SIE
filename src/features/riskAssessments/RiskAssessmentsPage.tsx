@@ -16,7 +16,7 @@ import { listRiskAssessments, type RiskAssessmentSummary } from '../../services/
 import { listSites, type Site } from '../../services/api/sites';
 import type { AsyncState, Page } from '../../types/common';
 import { CreateAssessmentDrawer } from './CreateAssessmentDrawer';
-import { assessmentScopeLabel, assessmentStatusLabel, assessmentStatusTone, assessmentTypeLabel } from './riskAssessmentLabels';
+import { assessmentScopeLabel, assessmentStatusLabel, assessmentStatusTone, assessmentTypeLabel, formatAssessmentDate } from './riskAssessmentLabels';
 
 const PAGE_SIZE = 10;
 
@@ -110,7 +110,7 @@ export function RiskAssessmentsPage() {
     {
       key: 'assessment_date',
       header: 'Assessment date',
-      render: (row) => new Date(row.assessment_date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+      render: (row) => formatAssessmentDate(row.assessment_date, 'short'),
     },
     { key: 'reference', header: 'Reference', render: (row) => row.reference ?? '—' },
   ];

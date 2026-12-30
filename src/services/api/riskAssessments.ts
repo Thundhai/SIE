@@ -501,6 +501,8 @@ export function createFinding(
 }
 
 export interface UpdateFindingBody {
+  /** Reviews a suggested finding; it can be rated only once accepted. */
+  candidate_status?: 'ACCEPTED' | 'REJECTED';
   title?: string;
   description?: string | null;
   likelihood?: number;

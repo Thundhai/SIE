@@ -202,6 +202,11 @@ export function readinessStatusTone(status: string): StatusTone {
   return 'neutral';
 }
 
+/** An assessment date is a calendar day, so it reads the same in every time zone. */
+export function formatAssessmentDate(value: string, month: 'short' | 'long'): string {
+  return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month, day: 'numeric', timeZone: 'UTC' });
+}
+
 // --- Form choices ------------------------------------------------------------------------------
 
 export const ASSESSMENT_TYPE_OPTIONS = [

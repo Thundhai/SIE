@@ -56,8 +56,8 @@ export function CreateAssessmentDrawer({ isOpen, onClose, organizationId, sites,
       ...(siteId ? { scope: 'SITE', site_id: siteId } : { scope: 'ORGANIZATION' }),
       title: title.trim(),
       assessment_type: type as AssessmentType,
-      // Midday, so the day reads the same in nearby time zones.
-      assessment_date: new Date(`${date}T12:00:00`).toISOString(),
+      // A calendar day, kept in UTC and shown in UTC (`formatAssessmentDate`).
+      assessment_date: `${date}T12:00:00Z`,
       ...(reference.trim() ? { reference: reference.trim() } : {}),
     };
     const serialized = JSON.stringify(body);

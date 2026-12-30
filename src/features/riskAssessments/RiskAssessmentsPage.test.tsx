@@ -183,7 +183,7 @@ describe('RiskAssessmentsPage', () => {
       expect(await screen.findByText('Assessment page')).toBeInTheDocument();
       expect(createRiskAssessment).toHaveBeenCalledWith(
         'org-1',
-        expect.objectContaining({ scope: 'SITE', site_id: 'site-1', title: 'Roof repairs', assessment_type: 'TARGETED' }),
+        expect.objectContaining({ scope: 'SITE', site_id: 'site-1', title: 'Roof repairs', assessment_type: 'TARGETED', assessment_date: expect.stringMatching(/^\d{4}-\d\d-\d\dT12:00:00Z$/) }),
         expect.any(String),
       );
     });

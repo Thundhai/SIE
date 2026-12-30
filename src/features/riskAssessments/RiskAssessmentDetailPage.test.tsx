@@ -429,6 +429,39 @@ describe('RiskAssessmentDetailPage', () => {
       expect(await screen.findByText(/Baseline · North Yard/)).toBeInTheDocument();
     });
 
+    it('lets a person accept a suggested finding, which must then be rated', async () => {
+      vi.mocked(updateFinding).mockReset();
+      const suggested = { ...FINDING, candidate_status: 'IDENTIFIED' as const, likelihood: null, consequence: null };
+      vi.mocked(updateFinding).mockResolvedValue({ ...suggested, candidate_status: 'ACCEPTED' });
+      await open({ ...DETAIL, findings: [suggested] });
+      expect(screen.getByText('Accept or reject every suggested finding first: 1 left.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /Reversing near miss/ }));
+      expect(screen.queryByRole('button', { name: 'Edit or rate' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
+
+      expect(await screen.findByRole('button', { name: 'Edit or rate' })).toBeInTheDocument();
+      expect(updateFinding).toHaveBeenCalledWith('org-1', ASSESSMENT_ID, FINDING_ID, { candidate_status: 'ACCEPTED' });
+      expect(screen.getByText('Rate every finding first: 1 still needs a rating.')).toBeInTheDocument();
+    });
+
+    it('does not count a rejected suggestion as a finding', async () => {
+      await open({ ...DETAIL, findings: [{ ...FINDING, candidate_status: 'REJECTED', likelihood: null, consequence: null }] });
+      expect(screen.getByText('Add at least one finding first.')).toBeInTheDocument();
+    });
+
+    it('tells an organization’s own risk area from SIE’s with the same name', async () => {
+      vi.mocked(listRiskAreas).mockResolvedValue({
+        items: [
+          { concept_id: 'a', concept_key: 'FIRE_SAFETY', label: 'Fire Safety', scope: 'GLOBAL' },
+          { concept_id: 'b', concept_key: 'FIRE_SAFETY', label: 'Fire Safety', scope: 'ORGANIZATION' },
+        ],
+      });
+      await open(DETAIL);
+      await userEvent.click(screen.getByRole('button', { name: 'Add a finding' }));
+      expect(await screen.findByRole('option', { name: 'Fire Safety' })).toHaveValue('a');
+      expect(screen.getByRole('option', { name: 'Fire Safety (your organization)' })).toHaveValue('b');
+    });
+
     it('will not send an unrated finding for review', async () => {
       await open({ ...DETAIL, findings: [{ ...FINDING, likelihood: null, consequence: null }] });
       expect(screen.getByRole('button', { name: 'Send for review' })).toBeDisabled();

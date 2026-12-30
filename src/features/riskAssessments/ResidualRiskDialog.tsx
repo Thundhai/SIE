@@ -44,7 +44,7 @@ export function ResidualRiskDialog({
       );
       onClose();
     } catch (caught) {
-      setError(saveErrorText(caught, 'Could not save this rating.', { retrySafe: true }));
+      setError(saveErrorText(caught, 'Could not save this rating.', { retrySafe: false }));
     } finally {
       setSubmitting(false);
     }

@@ -106,7 +106,11 @@ export function FindingDrawer({ onClose, organizationId, assessmentId, finding, 
             onChange={(event) => setAreaId(event.target.value)}
             options={[
               { value: '', label: areas || areasFailed ? 'Choose one' : 'Loading…' },
-              ...(areas ?? []).map((area) => ({ value: area.concept_id, label: area.label })),
+              ...(areas ?? []).map((area) => ({
+                value: area.concept_id,
+                // An organization may define an area with the same name as one of SIE's.
+                label: area.scope === 'ORGANIZATION' ? `${area.label} (your organization)` : area.label,
+              })),
             ]}
             helperText="This can’t be changed later."
             errorText={areasFailed ? 'Could not load the risk areas. Close this and try again.' : errors.area}
