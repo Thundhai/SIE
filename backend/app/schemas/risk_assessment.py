@@ -367,6 +367,19 @@ class RiskAreaConceptRead(BaseModel):
     scope: str  # "GLOBAL" | "ORGANIZATION" -- see OntologyConcept.is_global
 
 
+class RiskAreaRead(BaseModel):
+    """One risk area a new finding may be filed under."""
+
+    concept_id: uuid.UUID
+    concept_key: str
+    label: str
+    scope: str  # "GLOBAL" | "ORGANIZATION"
+
+
+class RiskAreaListRead(BaseModel):
+    items: list[RiskAreaRead]
+
+
 class RiskAssessmentFindingRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

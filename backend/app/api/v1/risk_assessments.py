@@ -101,7 +101,11 @@ from app.models.risk_assessment_enums import (
 from app.models.risk_assessment_finding_action import RiskAssessmentFindingAction
 from app.models.safety_action import SafetyAction
 from app.models.safety_action_enums import ActionStatus
-from app.risk_assessment.risk_area_resolution import resolve_risk_area_concept
+from app.risk_assessment.risk_area_resolution import (
+    list_risk_area_concepts,
+    resolve_risk_area_concept,
+    risk_area_label,
+)
 from app.schemas.enterprise_intelligence import (
     ConcentrationContributorRead,
     EnterpriseAnomalyRead,
@@ -114,6 +118,8 @@ from app.schemas.enterprise_intelligence import (
 from app.schemas.risk_assessment import (
     IntelligenceContextRead,
     RiskAreaConceptRead,
+    RiskAreaListRead,
+    RiskAreaRead,
     RiskAssessmentActionFindingsRead,
     RiskAssessmentActionLinkCreate,
     RiskAssessmentActionOriginFindingRead,
@@ -351,7 +357,7 @@ def _to_risk_area_concept_read(finding: RiskAssessmentFinding) -> RiskAreaConcep
     return RiskAreaConceptRead(
         concept_id=concept.id,
         concept_key=concept.concept_key,
-        label=concept.concept_key.replace("_", " ").title(),
+        label=risk_area_label(concept),
         layer=concept.layer,
         parent_domain=concept.parent_domain,
         ontology_version=finding.risk_area_ontology_version,
@@ -664,6 +670,31 @@ def list_assessments(
         .all()
     )
     return RiskAssessmentListRead(items=[_to_read(a) for a in rows], total=total, page=page, page_size=page_size)
+
+
+# Declared before "/{assessment_id}", which would otherwise claim this path.
+@router.get(
+    "/risk-areas",
+    response_model=RiskAreaListRead,
+    dependencies=[Depends(require_rate_limit(RateLimitClass.READ))],
+)
+def list_risk_areas(
+    organization_id: uuid.UUID = Query(...),
+    context: RequestContext = Depends(require_context_permission(Permission.RISK_ASSESSMENT_READ)),
+    db: Session = Depends(get_db),
+) -> RiskAreaListRead:
+    """The risk areas `POST .../findings` accepts for this organization."""
+    return RiskAreaListRead(
+        items=[
+            RiskAreaRead(
+                concept_id=concept.id,
+                concept_key=concept.concept_key,
+                label=risk_area_label(concept),
+                scope="GLOBAL" if concept.organization_id is None else "ORGANIZATION",
+            )
+            for concept in list_risk_area_concepts(db, organization_id=organization_id)
+        ]
+    )
 
 
 @router.get(

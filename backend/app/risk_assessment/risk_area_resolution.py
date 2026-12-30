@@ -53,6 +53,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import HTTPException, status
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.ontology_concept import OntologyConcept, OntologyConceptStatus
@@ -94,4 +95,20 @@ def resolve_risk_area_concept(
     return concept
 
 
-__all__ = ["resolve_risk_area_concept"]
+def risk_area_label(concept: OntologyConcept) -> str:
+    return concept.concept_key.replace("_", " ").title().replace("Ppe", "PPE")
+
+
+def list_risk_area_concepts(db: Session, *, organization_id: uuid.UUID) -> list[OntologyConcept]:
+    """Every concept `resolve_risk_area_concept()` would accept for this
+    organization, so a person can choose one: SIE's own plus the
+    organization's."""
+    stmt = select(OntologyConcept).where(
+        OntologyConcept.status == OntologyConceptStatus.APPROVED,
+        OntologyConcept.is_risk_area_eligible.is_(True),
+        or_(OntologyConcept.organization_id.is_(None), OntologyConcept.organization_id == organization_id),
+    )
+    return sorted(db.execute(stmt).scalars().all(), key=risk_area_label)
+
+
+__all__ = ["list_risk_area_concepts", "resolve_risk_area_concept", "risk_area_label"]

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../services/api/errors';
 import { AuthProviderStub } from '../../test/authTestUtils';
@@ -8,12 +8,13 @@ import { RiskAssessmentsPage } from './RiskAssessmentsPage';
 
 vi.mock('../../services/api/riskAssessments', () => ({
   listRiskAssessments: vi.fn(),
+  createRiskAssessment: vi.fn(),
 }));
 vi.mock('../../services/api/sites', () => ({
   listSites: vi.fn(),
 }));
 
-import { listRiskAssessments } from '../../services/api/riskAssessments';
+import { createRiskAssessment, listRiskAssessments } from '../../services/api/riskAssessments';
 import { listSites } from '../../services/api/sites';
 
 vi.mocked(listSites).mockResolvedValue([]);
@@ -135,5 +136,77 @@ describe('RiskAssessmentsPage', () => {
     expect(screen.queryByText(ONE_ASSESSMENT.id)).not.toBeInTheDocument();
     expect(screen.queryByText(ONE_ASSESSMENT.lineage_id)).not.toBeInTheDocument();
     expect(screen.getByText('RA-2026-001')).toBeInTheDocument();
+  });
+
+  describe('starting an assessment', () => {
+    function renderWith(permissions: string[]) {
+      vi.mocked(listRiskAssessments).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10 });
+      vi.mocked(listSites).mockResolvedValue([
+        { id: 'site-1', name: 'North Yard', location: null, country: null, status: 'active', organization_id: 'org-1' },
+      ]);
+      return render(
+        <AuthProviderStub
+          value={{ isAuthenticated: true, organization: ORGANIZATION, hasPermission: (p: string) => permissions.includes(p) }}
+        >
+          <MemoryRouter initialEntries={['/risk-assessments']}>
+            <Routes>
+              <Route path="/risk-assessments" element={<RiskAssessmentsPage />} />
+              <Route path="/risk-assessments/:id" element={<p>Assessment page</p>} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProviderStub>,
+      );
+    }
+
+    it('is only offered to someone who may write assessments', async () => {
+      renderWith(['risk_assessment:read']);
+      expect(await screen.findByText('No risk assessments yet')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'New risk assessment' })).not.toBeInTheDocument();
+    });
+
+    it('asks for what is missing, then creates a draft for the chosen site and opens it', async () => {
+      vi.mocked(createRiskAssessment).mockResolvedValue({ ...ONE_ASSESSMENT, status: 'DRAFT', findings: [] });
+      renderWith(['risk_assessment:write']);
+      await screen.findByText('No risk assessments yet');
+      await userEvent.click(screen.getByRole('button', { name: 'New risk assessment' }));
+      const drawer = within(screen.getByRole('dialog'));
+
+      await userEvent.click(drawer.getByRole('button', { name: 'Create draft' }));
+      expect(drawer.getByText('Give the assessment a title.')).toBeInTheDocument();
+      expect(createRiskAssessment).not.toHaveBeenCalled();
+
+      await userEvent.type(drawer.getByLabelText('What are you assessing?'), ' Roof repairs ');
+      await userEvent.selectOptions(drawer.getByLabelText('Why are you doing it?'), 'TARGETED');
+      await userEvent.selectOptions(drawer.getByLabelText('Where does it apply?'), 'site-1');
+      await userEvent.click(drawer.getByRole('button', { name: 'Create draft' }));
+
+      expect(await screen.findByText('Assessment page')).toBeInTheDocument();
+      expect(createRiskAssessment).toHaveBeenCalledWith(
+        'org-1',
+        expect.objectContaining({ scope: 'SITE', site_id: 'site-1', title: 'Roof repairs', assessment_type: 'TARGETED' }),
+        expect.any(String),
+      );
+    });
+
+    it('keeps the form and reuses the same key when a failed send is retried', async () => {
+      vi.mocked(createRiskAssessment).mockReset();
+      vi.mocked(createRiskAssessment).mockRejectedValue(new Error('Service unavailable'));
+      renderWith(['risk_assessment:write']);
+      await screen.findByText('No risk assessments yet');
+      await userEvent.click(screen.getByRole('button', { name: 'New risk assessment' }));
+      const drawer = within(screen.getByRole('dialog'));
+      await userEvent.type(drawer.getByLabelText('What are you assessing?'), 'Roof');
+      await userEvent.selectOptions(drawer.getByLabelText('Why are you doing it?'), 'BASELINE');
+      await userEvent.click(drawer.getByRole('button', { name: 'Create draft' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent('Service unavailable');
+      await userEvent.click(drawer.getByRole('button', { name: 'Create draft' }));
+      await waitFor(() => expect(createRiskAssessment).toHaveBeenCalledTimes(2));
+
+      const [first, second] = vi.mocked(createRiskAssessment).mock.calls;
+      expect(first[1]).toMatchObject({ scope: 'ORGANIZATION' });
+      expect(first[1]).not.toHaveProperty('site_id');
+      expect(second[2]).toBe(first[2]);
+      expect(drawer.getByLabelText('What are you assessing?')).toHaveValue('Roof');
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,9 +10,26 @@ vi.mock('../../services/api/riskAssessments', () => ({
   getRiskAssessment: vi.fn(),
   getRiskAssessmentReport: vi.fn(),
   listFindingActions: vi.fn(),
+  listRiskAreas: vi.fn(),
+  createFinding: vi.fn(),
+  updateFinding: vi.fn(),
+  createControl: vi.fn(),
+  progressRiskAssessment: vi.fn(),
 }));
 
-import { getRiskAssessment, getRiskAssessmentReport, listFindingActions } from '../../services/api/riskAssessments';
+vi.mock('../../services/api/sites', () => ({ listSites: vi.fn() }));
+
+import { listSites } from '../../services/api/sites';
+import {
+  createControl,
+  createFinding,
+  getRiskAssessment,
+  getRiskAssessmentReport,
+  listFindingActions,
+  listRiskAreas,
+  progressRiskAssessment,
+  updateFinding,
+} from '../../services/api/riskAssessments';
 import type { RiskAssessmentDetail, RiskAssessmentReport } from '../../services/api/riskAssessments';
 
 const ORGANIZATION = { id: 'org-1', name: 'Acme' };
@@ -314,5 +331,133 @@ describe('RiskAssessmentDetailPage', () => {
       </AuthProviderStub>,
     );
     expect(screen.getByText('No organization context available')).toBeInTheDocument();
+  });
+
+  describe('building an assessment', () => {
+    const FINDING = DETAIL.findings[0];
+
+    async function open(detail: RiskAssessmentDetail, authValue: Record<string, unknown> = {}) {
+      vi.mocked(getRiskAssessment).mockResolvedValue(detail);
+      vi.mocked(getRiskAssessmentReport).mockResolvedValue(REPORT);
+      vi.mocked(listFindingActions).mockResolvedValue({ items: [], total: 0 });
+      renderPage(ASSESSMENT_ID, authValue);
+      await userEvent.click(await screen.findByRole('tab', { name: /Findings/ }));
+    }
+
+    it('adds a rated finding with evidence, and shows it opened', async () => {
+      vi.mocked(listRiskAreas).mockResolvedValue({
+        items: [{ concept_id: 'area-1', concept_key: 'WORKING_AT_HEIGHT', label: 'Working At Height', scope: 'GLOBAL' }],
+      });
+      vi.mocked(createFinding).mockResolvedValue({ ...FINDING, id: 'new', title: 'Open edge', controls: [], evidence: [] });
+      await open({ ...DETAIL, findings: [] });
+
+      expect(screen.getByRole('button', { name: 'Send for review' })).toBeDisabled();
+      expect(screen.getByText('Add at least one finding first.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Add a finding' }));
+      const drawer = within(screen.getByRole('dialog'));
+      await userEvent.type(drawer.getByLabelText('What is the hazard?'), 'Open edge');
+      await drawer.findByRole('option', { name: 'Working At Height' });
+      await userEvent.selectOptions(drawer.getByLabelText('Risk area'), 'area-1');
+      await userEvent.selectOptions(drawer.getByLabelText('How likely is it?'), '3');
+      await userEvent.click(drawer.getByRole('button', { name: 'Add finding' }));
+      expect(drawer.getByText('Choose both, or leave both blank.')).toBeInTheDocument();
+      expect(createFinding).not.toHaveBeenCalled();
+
+      await userEvent.selectOptions(drawer.getByLabelText('How bad could it be?'), '5');
+      await userEvent.type(drawer.getByLabelText(/What did you see/), 'Site walk: no rails');
+      await userEvent.click(drawer.getByRole('button', { name: 'Add finding' }));
+
+      expect(await screen.findByRole('button', { name: /Open edge/ })).toHaveAttribute('aria-expanded', 'true');
+      expect(createFinding).toHaveBeenCalledWith('org-1', ASSESSMENT_ID, {
+        risk_area_concept_id: 'area-1',
+        title: 'Open edge',
+        likelihood: 3,
+        consequence: 5,
+        evidence: [{ evidence_type: 'OTHER', reference_label: 'Site walk: no rails' }],
+      });
+      expect(screen.getByRole('button', { name: 'Send for review' })).toBeEnabled();
+    });
+
+    it('does not record the rating again when only the wording changed', async () => {
+      vi.mocked(updateFinding).mockResolvedValue({ ...FINDING, title: 'New words' });
+      await open(DETAIL);
+      await userEvent.click(screen.getByRole('button', { name: /Reversing near miss/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      const drawer = within(screen.getByRole('dialog'));
+      await userEvent.clear(drawer.getByLabelText('What is the hazard?'));
+      await userEvent.type(drawer.getByLabelText('What is the hazard?'), 'New words');
+      await userEvent.click(drawer.getByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByText('New words')).toBeInTheDocument();
+      expect(updateFinding).toHaveBeenCalledWith('org-1', ASSESSMENT_ID, FINDING_ID, {
+        title: 'New words',
+        description: FINDING.description,
+      });
+    });
+
+    it('adds a control and rates the risk that is left', async () => {
+      vi.mocked(updateFinding).mockReset();
+      vi.mocked(createControl).mockResolvedValue({ ...FINDING.controls[0], id: 'c2', description: 'Marked walkway' });
+      vi.mocked(updateFinding).mockResolvedValue({ ...FINDING, residual_likelihood: 1, residual_consequence: 3, residual_risk_score: 3, residual_risk_classification: 'LOW' });
+      await open(DETAIL);
+      await userEvent.click(screen.getByRole('button', { name: /Reversing near miss/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add a control' }));
+      let dialog = within(screen.getByRole('dialog'));
+      await userEvent.type(dialog.getByLabelText('What reduces the risk?'), 'Marked walkway');
+      await userEvent.click(dialog.getByRole('button', { name: 'Add control' }));
+      expect(dialog.getByRole('alert')).toHaveTextContent('Answer all three questions.');
+      await userEvent.selectOptions(dialog.getByLabelText('What kind of control is it?'), 'ENGINEERING');
+      await userEvent.selectOptions(dialog.getByLabelText('Is it in place?'), 'IN_PLACE');
+      await userEvent.click(dialog.getByRole('button', { name: 'Add control' }));
+      expect(await screen.findByText('Marked walkway')).toBeInTheDocument();
+      expect(screen.getByText('Reversing spotter procedure')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Rate risk with controls' }));
+      dialog = within(screen.getByRole('dialog'));
+      await userEvent.selectOptions(dialog.getByLabelText('How likely is it?'), '1');
+      await userEvent.selectOptions(dialog.getByLabelText('How bad could it be?'), '3');
+      await userEvent.click(dialog.getByRole('button', { name: 'Save rating' }));
+      expect(await screen.findByText('LOW (3)')).toBeInTheDocument();
+      expect(updateFinding).toHaveBeenCalledWith('org-1', ASSESSMENT_ID, FINDING_ID, { residual_likelihood: 1, residual_consequence: 3 });
+    });
+
+    it('names the site the assessment covers', async () => {
+      vi.mocked(listSites).mockResolvedValue([
+        { id: 's1', name: 'North Yard', location: null, country: null, status: 'active', organization_id: 'org-1' },
+      ]);
+      await open({ ...DETAIL, scope: 'SITE', site_id: 's1' });
+      expect(await screen.findByText(/Baseline · North Yard/)).toBeInTheDocument();
+    });
+
+    it('will not send an unrated finding for review', async () => {
+      await open({ ...DETAIL, findings: [{ ...FINDING, likelihood: null, consequence: null }] });
+      expect(screen.getByRole('button', { name: 'Send for review' })).toBeDisabled();
+      expect(screen.getByText('Rate every finding first: 1 still needs a rating.')).toBeInTheDocument();
+    });
+
+    it('shows what is outstanding before approving, then locks the assessment', async () => {
+      const { findings: _findings, ...summary } = DETAIL;
+      vi.mocked(progressRiskAssessment).mockResolvedValue({ ...summary, status: 'APPROVED' });
+      await open({ ...DETAIL, status: 'IN_REVIEW' });
+      vi.mocked(getRiskAssessmentReport).mockResolvedValue({
+        ...REPORT,
+        readiness: { ...REPORT.readiness, status: 'NOT_READY', reasons: ['1 finding(s) have no supporting evidence.'] },
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(await dialog.findByText('1 finding(s) have no supporting evidence.')).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole('button', { name: 'Approve' }));
+
+      expect(await screen.findByText('Approved')).toBeInTheDocument();
+      expect(progressRiskAssessment).toHaveBeenCalledWith('org-1', ASSESSMENT_ID, 'approve');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add a finding' })).not.toBeInTheDocument();
+    });
+
+    it('offers no approval to someone who may only write', async () => {
+      await open({ ...DETAIL, status: 'IN_REVIEW' }, { hasPermission: (p: string) => p === 'risk_assessment:write' });
+      expect(screen.getByRole('button', { name: 'Add a finding' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    });
   });
 });

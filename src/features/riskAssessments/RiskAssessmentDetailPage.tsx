@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Breadcrumb } from '../../components/layout/Breadcrumb';
 import { PageContainer } from '../../components/layout/PageContainer';
@@ -10,8 +10,10 @@ import { LoadingState } from '../../components/ui/LoadingState';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Tabs } from '../../components/ui/Tabs';
 import { ApiError, isPermissionDeniedError } from '../../services/api/errors';
-import { getRiskAssessment, type RiskAssessmentDetail, type RiskAssessmentFinding } from '../../services/api/riskAssessments';
+import { getRiskAssessment, type RiskAssessmentDetail, type RiskAssessmentFinding, type RiskAssessmentSummary } from '../../services/api/riskAssessments';
+import { listSites } from '../../services/api/sites';
 import type { AsyncState } from '../../types/common';
+import { ProgressAssessment } from './ProgressAssessment';
 import { RiskAssessmentActionsTab } from './RiskAssessmentActionsTab';
 import { RiskAssessmentControlsTab } from './RiskAssessmentControlsTab';
 import { RiskAssessmentEvidenceTab } from './RiskAssessmentEvidenceTab';
@@ -44,9 +46,13 @@ export function RiskAssessmentDetailPage() {
   const { assessmentId } = useParams<{ assessmentId: string }>();
   const auth = useAuth();
   const navigate = useNavigate();
+  const locationState: unknown = useLocation().state;
   const [state, setState] = useState<AsyncState<RiskAssessmentDetail | null>>({ status: 'loading' });
   const [reloadToken, setReloadToken] = useState(0);
-  const [tab, setTab] = useState<TabValue>('overview');
+  const [tab, setTab] = useState<TabValue>(
+    // A new draft opens where the work starts.
+    () => ((locationState as { tab?: string } | null)?.tab === 'findings' ? 'findings' : 'overview'),
+  );
   // Checked via the real HTTP status (SIE Milestone G3-2), not a
   // fragile message-text match on `state.message` -- kept as its own
   // flag rather than widening the shared AsyncState error variant.
@@ -80,9 +86,20 @@ export function RiskAssessmentDetailPage() {
       if (current.status !== 'success' || !current.data) return current;
       return {
         status: 'success',
-        data: { ...current.data, findings: current.data.findings.map((f) => (f.id === updated.id ? updated : f)) },
+        data: {
+          ...current.data,
+          findings: current.data.findings.some((f) => f.id === updated.id)
+            ? current.data.findings.map((f) => (f.id === updated.id ? updated : f))
+            : [...current.data.findings, updated],
+        },
       };
     });
+  }
+
+  function handleProgressed(updated: RiskAssessmentSummary) {
+    setState((current) =>
+      current.status === 'success' && current.data ? { status: 'success', data: { ...current.data, ...updated } } : current,
+    );
   }
 
   return (
@@ -130,6 +147,7 @@ export function RiskAssessmentDetailPage() {
           tab={tab}
           onTabChange={setTab}
           onFindingChanged={handleFindingChanged}
+          onProgressed={handleProgressed}
         />
       )}
     </PageContainer>
@@ -142,14 +160,28 @@ function RiskAssessmentDetailContent({
   tab,
   onTabChange,
   onFindingChanged,
+  onProgressed,
 }: {
   organizationId: string;
   assessment: RiskAssessmentDetail;
   tab: TabValue;
   onTabChange: (tab: TabValue) => void;
   onFindingChanged: (finding: RiskAssessmentFinding) => void;
+  onProgressed: (updated: RiskAssessmentSummary) => void;
 }) {
   const isEditable = ASSESSMENT_EDITABLE_STATUSES.has(assessment.status);
+  const [siteName, setSiteName] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSiteName(null);
+    if (!assessment.site_id) return;
+    const controller = new AbortController();
+    listSites(organizationId, controller.signal)
+      .then((sites) => setSiteName(sites.find((site) => site.id === assessment.site_id)?.name ?? null))
+      // The header still says it covers a site; only the name is missing.
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [organizationId, assessment.site_id]);
 
   return (
     <>
@@ -161,11 +193,14 @@ function RiskAssessmentDetailContent({
             {assessment.reference ? ` · ${assessment.reference}` : ''}
           </p>
           <p className="mt-1 text-sm text-text-secondary">
-            {assessmentTypeLabel(assessment.assessment_type)} · {assessmentScopeLabel(assessment.scope)}
+            {assessmentTypeLabel(assessment.assessment_type)} · {siteName ?? assessmentScopeLabel(assessment.scope)}
             {assessment.version > 1 ? ` · Version ${assessment.version}` : ''} · {formatDate(assessment.assessment_date)}
           </p>
         </div>
-        <StatusBadge tone={assessmentStatusTone(assessment.status)} label={assessmentStatusLabel(assessment.status)} />
+        <div className="flex flex-col items-start gap-3 sm:items-end">
+          <StatusBadge tone={assessmentStatusTone(assessment.status)} label={assessmentStatusLabel(assessment.status)} />
+          <ProgressAssessment organizationId={organizationId} assessment={assessment} onProgressed={onProgressed} />
+        </div>
       </div>
 
       <Tabs
