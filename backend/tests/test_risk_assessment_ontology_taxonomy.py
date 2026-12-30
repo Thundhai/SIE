@@ -34,7 +34,7 @@ from sqlalchemy import select
 from app.models.audit_log import AuditLog
 from app.services.permissions import OrganizationRole
 from tests.conftest import dev_auth_headers
-from tests.intelligence_test_helpers import make_org, make_org_member, make_org_ontology_concept, make_platform_admin_user
+from tests.intelligence_test_helpers import make_org, make_org_member, make_org_ontology_concept, make_platform_admin_user, seed_risk_area_ontology_concepts
 
 _URL = "/api/v1/risk-assessments"
 AS_OF = datetime.now(timezone.utc)
@@ -276,3 +276,44 @@ def test_create_finding_writes_an_audit_log_entry_naming_the_concept(client, db_
     ).scalars().all()
     assert len(entries) == 1
     assert entries[0].event_metadata["risk_area_concept_id"] == str(concept.id)
+
+
+# --- Listing the risk areas a person can choose from ----------------------------------------
+
+
+def _list_areas(client, headers, org_id):
+    return client.get(f"/api/v1/risk-assessments/risk-areas?organization_id={org_id}", headers=headers)
+
+
+def test_risk_areas_lists_exactly_what_a_finding_accepts(client, db_session):
+    seed_risk_area_ontology_concepts(db_session)
+    org, other = make_org(db_session, "Listing Org"), make_org(db_session, "Other Org")
+    admin = make_platform_admin_user(db_session)
+    manager = make_org_member(db_session, org.id, role=OrganizationRole.HSE_MANAGER)
+    headers = dev_auth_headers(manager.id)
+    make_org_ontology_concept(db_session, org.id, acting_user_id=admin.id, concept_key="OURS", status="APPROVED")
+    make_org_ontology_concept(db_session, org.id, acting_user_id=admin.id, concept_key="OURS_PROPOSED", status="PROPOSED")
+    make_org_ontology_concept(db_session, other.id, acting_user_id=admin.id, concept_key="THEIRS", status="APPROVED")
+
+    response = _list_areas(client, headers, org.id)
+
+    assert response.status_code == 200, response.text
+    areas = {a["concept_key"]: a for a in response.json()["items"]}
+    assert areas["OURS"]["scope"] == "ORGANIZATION"
+    assert areas["WORKING_AT_HEIGHT"] | {"concept_id": None} == {
+        "concept_id": None, "concept_key": "WORKING_AT_HEIGHT", "label": "Working At Height", "scope": "GLOBAL",
+    }
+    assert areas["PPE_COMPLIANCE"]["label"] == "PPE Compliance"
+    assert not {"OURS_PROPOSED", "THEIRS"} & set(areas)
+
+    assessment = _create_assessment(client, headers, org.id)
+    for area in areas.values():
+        created = _create_finding(client, headers, org.id, assessment["id"], concept_id=area["concept_id"])
+        assert created.status_code == 201, created.text
+
+
+def test_risk_areas_are_not_listed_to_another_organizations_member(client, db_session):
+    org, other = make_org(db_session, "Org A"), make_org(db_session, "Org B")
+    outsider = make_org_member(db_session, other.id, role=OrganizationRole.HSE_MANAGER)
+
+    assert _list_areas(client, dev_auth_headers(outsider.id), org.id).status_code == 403

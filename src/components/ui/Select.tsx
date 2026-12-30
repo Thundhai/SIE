@@ -11,6 +11,8 @@ export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement
   label: string;
   hideLabel?: boolean;
   options: SelectOption[];
+  helperText?: string;
+  errorText?: string;
 }
 
 /** A native `<select>`, deliberately — not a custom listbox. A native
@@ -18,9 +20,10 @@ export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement
  * platform pickers for free, which the legacy prototype's hand-rolled
  * dropdowns (`Header.tsx`'s show/hide `<div>`s) never had. */
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, hideLabel, options, id, className, ...props }, ref) => {
+  ({ label, hideLabel, options, helperText, errorText, id, className, ...props }, ref) => {
     const generatedId = useId();
     const selectId = id ?? generatedId;
+    const noteId = errorText || helperText ? `${selectId}-note` : undefined;
 
     return (
       <div className="flex flex-col gap-1">
@@ -31,9 +34,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           <select
             ref={ref}
             id={selectId}
+            aria-describedby={noteId}
+            aria-invalid={errorText ? true : undefined}
             className={cn(
               'w-full appearance-none rounded-md border border-border-strong bg-surface py-2 pl-3 pr-8 text-sm text-text-primary',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600',
+              errorText && 'border-critical',
               className,
             )}
             {...props}
@@ -49,6 +55,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             aria-hidden="true"
           />
         </div>
+        {noteId && (
+          <p id={noteId} className={cn('text-xs', errorText ? 'text-critical' : 'text-text-muted')}>
+            {errorText || helperText}
+          </p>
+        )}
       </div>
     );
   },

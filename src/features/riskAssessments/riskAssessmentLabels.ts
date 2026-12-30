@@ -201,3 +201,46 @@ export function readinessStatusTone(status: string): StatusTone {
   if (status === 'NOT_READY') return 'warning';
   return 'neutral';
 }
+
+/** An assessment date is a calendar day, so it reads the same in every time zone. */
+export function formatAssessmentDate(value: string, month: 'short' | 'long'): string {
+  return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month, day: 'numeric', timeZone: 'UTC' });
+}
+
+// --- Form choices ------------------------------------------------------------------------------
+
+export const ASSESSMENT_TYPE_OPTIONS = [
+  { value: 'BASELINE', label: 'First assessment (baseline)' },
+  { value: 'PERIODIC', label: 'Regular review (periodic)' },
+  { value: 'INCIDENT_TRIGGERED', label: 'After an incident' },
+  { value: 'CHANGE_TRIGGERED', label: 'Because something is changing' },
+  { value: 'TARGETED', label: 'One task or topic (targeted)' },
+];
+
+export const CONTROL_TYPE_OPTIONS = [
+  { value: 'ELIMINATION', label: 'Elimination: remove the hazard' },
+  { value: 'SUBSTITUTION', label: 'Substitution: use something safer' },
+  { value: 'ENGINEERING', label: 'Engineering: guards, barriers, equipment' },
+  { value: 'ADMINISTRATIVE', label: 'Administrative: procedures, training, signs' },
+  { value: 'PPE', label: 'PPE: protective equipment' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+export const CONTROL_STATUS_OPTIONS = [
+  'IN_PLACE',
+  'PARTIALLY_IMPLEMENTED',
+  'NOT_IMPLEMENTED',
+  'PROPOSED',
+  'NOT_VERIFIED',
+].map((value) => ({ value, label: controlStatusLabel(value) }));
+
+/** The backend stores 1-5 and multiplies them; the words are only a guide to choosing. */
+export const LIKELIHOOD_OPTIONS = ['Rare', 'Unlikely', 'Possible', 'Likely', 'Almost certain'].map((word, i) => ({
+  value: String(i + 1),
+  label: `${i + 1} – ${word}`,
+}));
+
+export const CONSEQUENCE_OPTIONS = ['Negligible', 'Minor', 'Moderate', 'Major', 'Catastrophic'].map((word, i) => ({
+  value: String(i + 1),
+  label: `${i + 1} – ${word}`,
+}));

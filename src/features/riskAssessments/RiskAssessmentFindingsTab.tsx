@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -6,9 +6,13 @@ import { EvidenceList } from '../../components/data/EvidenceList';
 import { Section } from '../../components/layout/Section';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import type { RiskAssessmentFinding, RiskControl } from '../../services/api/riskAssessments';
+import { AddControlDialog } from './AddControlDialog';
 import { ControlEffectivenessDialog } from './ControlEffectivenessDialog';
 import { FindingActionsPanel } from './FindingActionsPanel';
+import { CandidateReview } from './CandidateReview';
 import { FindingCloseDialog } from './FindingCloseDialog';
+import { FindingDrawer } from './FindingDrawer';
+import { ResidualRiskDialog } from './ResidualRiskDialog';
 import {
   controlEffectivenessLabel,
   controlEffectivenessTone,
@@ -45,14 +49,52 @@ function riskCell(score: number | null, classification: string | null): { label:
  * field reads "Not recorded" rather than being invented.
  */
 export function RiskAssessmentFindingsTab({ organizationId, assessmentId, findings, isEditable, onFindingChanged }: RiskAssessmentFindingsTabProps) {
+  const { hasPermission } = useAuth();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const closeAdd = useCallback(() => setAdding(false), []);
+  const canAdd = isEditable && hasPermission('risk_assessment:write');
+
+  const addFinding = canAdd && (
+    <>
+      <div>
+        <Button onClick={() => setAdding(true)}>Add a finding</Button>
+      </div>
+      {adding && (
+        <FindingDrawer
+          onClose={closeAdd}
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          onSaved={(finding) => {
+            onFindingChanged(finding);
+            // Opened, because its controls come next.
+            setExpandedId(finding.id);
+          }}
+        />
+      )}
+    </>
+  );
 
   if (findings.length === 0) {
-    return <EmptyState title="No findings recorded" description="This assessment has no findings yet." />;
+    return (
+      <div className="flex flex-col gap-4">
+        <EmptyState
+          title="No findings recorded"
+          description={
+            canAdd
+              ? 'Add each hazard as a finding, rate it, then record what controls it.'
+              : 'This assessment has no findings yet.'
+          }
+        />
+        {addFinding}
+      </div>
+    );
   }
 
   return (
-    <ul className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
+      {addFinding}
+      <ul className="flex flex-col gap-3">
       {findings.map((finding) => {
         const inherent = riskCell(finding.inherent_risk_score, finding.inherent_risk_classification);
         const residual = riskCell(finding.residual_risk_score, finding.residual_risk_classification);
@@ -115,7 +157,8 @@ export function RiskAssessmentFindingsTab({ organizationId, assessmentId, findin
           </li>
         );
       })}
-    </ul>
+      </ul>
+    </div>
   );
 }
 
@@ -135,6 +178,11 @@ function FindingExpandedDetail({
   const { hasPermission } = useAuth();
   const [assessingControl, setAssessingControl] = useState<RiskControl | null>(null);
   const [closing, setClosing] = useState(false);
+  const [dialog, setDialog] = useState<'edit' | 'control' | 'residual' | null>(null);
+  const closeDialog = useCallback(() => setDialog(null), []);
+  const canEdit = isEditable && finding.status !== 'CLOSED' && hasPermission('risk_assessment:write');
+  // A suggested finding must be accepted before it can be rated.
+  const canRate = canEdit && (finding.candidate_status === null || finding.candidate_status === 'ACCEPTED');
   const canClose = isEditable && finding.status !== 'CLOSED' && finding.likelihood !== null && hasPermission('risk_assessment:approve');
 
   function handleControlAssessed(updatedControl: RiskControl) {
@@ -146,6 +194,52 @@ function FindingExpandedDetail({
 
   return (
     <div className="flex flex-col gap-5">
+      {canEdit && (finding.candidate_status === 'IDENTIFIED' || finding.candidate_status === 'UNDER_REVIEW') && (
+        <CandidateReview
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          findingId={finding.id}
+          onReviewed={onFindingChanged}
+        />
+      )}
+      {finding.candidate_status === 'REJECTED' && <p className="text-sm text-text-secondary">This suggestion was rejected.</p>}
+      {canRate && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setDialog('edit')}>
+            {finding.likelihood === null ? 'Edit or rate' : 'Edit'}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setDialog('residual')} disabled={finding.likelihood === null}>
+            {finding.residual_likelihood === null ? 'Rate risk with controls' : 'Change risk with controls'}
+          </Button>
+        </div>
+      )}
+      {dialog === 'edit' && (
+        <FindingDrawer
+          onClose={closeDialog}
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          finding={finding}
+          onSaved={onFindingChanged}
+        />
+      )}
+      {dialog === 'residual' && (
+        <ResidualRiskDialog
+          onClose={closeDialog}
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          finding={finding}
+          onSaved={onFindingChanged}
+        />
+      )}
+      {dialog === 'control' && (
+        <AddControlDialog
+          onClose={closeDialog}
+          organizationId={organizationId}
+          assessmentId={assessmentId}
+          finding={finding}
+          onAdded={(control) => onFindingChanged({ ...finding, controls: [...finding.controls, control] })}
+        />
+      )}
       {finding.description && (
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Description</p>
@@ -199,6 +293,13 @@ function FindingExpandedDetail({
               </li>
             ))}
           </ul>
+        )}
+        {canEdit && (
+          <div className="mt-3">
+            <Button variant="secondary" size="sm" onClick={() => setDialog('control')}>
+              Add a control
+            </Button>
+          </div>
         )}
       </Section>
 

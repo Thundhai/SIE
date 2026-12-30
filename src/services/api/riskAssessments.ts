@@ -437,3 +437,117 @@ export function closeFinding(
     signal,
   });
 }
+
+// --- Creating and progressing an assessment --------------------------------------------------
+
+export type AssessmentType = 'BASELINE' | 'PERIODIC' | 'INCIDENT_TRIGGERED' | 'CHANGE_TRIGGERED' | 'TARGETED';
+
+export interface CreateRiskAssessmentBody {
+  scope: 'ORGANIZATION' | 'SITE';
+  site_id?: string;
+  title: string;
+  reference?: string;
+  assessment_type: AssessmentType;
+  assessment_date: string;
+}
+
+export function createRiskAssessment(
+  organizationId: string,
+  body: CreateRiskAssessmentBody,
+  idempotencyKey: string,
+): Promise<RiskAssessmentDetail> {
+  return apiRequest<RiskAssessmentDetail>('/risk-assessments', {
+    method: 'POST',
+    query: { organization_id: organizationId },
+    // Generated findings are not available from this backend; it refuses the default.
+    body: { ...body, generate_candidates: false },
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+}
+
+export interface RiskArea {
+  concept_id: string;
+  concept_key: string;
+  label: string;
+  scope: string;
+}
+
+export function listRiskAreas(organizationId: string, signal?: AbortSignal): Promise<{ items: RiskArea[] }> {
+  return apiRequest<{ items: RiskArea[] }>('/risk-assessments/risk-areas', {
+    query: { organization_id: organizationId },
+    signal,
+  });
+}
+
+export interface CreateFindingBody {
+  risk_area_concept_id: string;
+  title: string;
+  description?: string;
+  likelihood?: number;
+  consequence?: number;
+  evidence?: { evidence_type: RiskEvidenceType; reference_label: string }[];
+}
+
+export function createFinding(
+  organizationId: string,
+  assessmentId: string,
+  body: CreateFindingBody,
+): Promise<RiskAssessmentFinding> {
+  return apiRequest<RiskAssessmentFinding>(`/risk-assessments/${assessmentId}/findings`, {
+    method: 'POST',
+    query: { organization_id: organizationId },
+    body,
+  });
+}
+
+export interface UpdateFindingBody {
+  /** Reviews a suggested finding; it can be rated only once accepted. */
+  candidate_status?: 'ACCEPTED' | 'REJECTED';
+  title?: string;
+  description?: string | null;
+  likelihood?: number;
+  consequence?: number;
+  residual_likelihood?: number;
+  residual_consequence?: number;
+  evidence_add?: { evidence_type: RiskEvidenceType; reference_label: string }[];
+}
+
+export function updateFinding(
+  organizationId: string,
+  assessmentId: string,
+  findingId: string,
+  body: UpdateFindingBody,
+): Promise<RiskAssessmentFinding> {
+  return apiRequest<RiskAssessmentFinding>(`/risk-assessments/${assessmentId}/findings/${findingId}`, {
+    method: 'PATCH',
+    query: { organization_id: organizationId },
+    body,
+  });
+}
+
+export function createControl(
+  organizationId: string,
+  assessmentId: string,
+  findingId: string,
+  body: { description: string; control_type: ControlType; status: ControlStatus },
+  idempotencyKey: string,
+): Promise<RiskControl> {
+  return apiRequest<RiskControl>(`/risk-assessments/${assessmentId}/findings/${findingId}/controls`, {
+    method: 'POST',
+    query: { organization_id: organizationId },
+    body,
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+}
+
+/** Moves a draft to IN_REVIEW, or approves one that is in review. */
+export function progressRiskAssessment(
+  organizationId: string,
+  assessmentId: string,
+  step: 'submit' | 'approve',
+): Promise<RiskAssessmentSummary> {
+  return apiRequest<RiskAssessmentSummary>(`/risk-assessments/${assessmentId}/${step}`, {
+    method: 'POST',
+    query: { organization_id: organizationId },
+  });
+}

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { PageContainer } from '../../components/layout/PageContainer';
 import { Section } from '../../components/layout/Section';
+import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { FilterBar } from '../../components/ui/FilterBar';
@@ -14,7 +15,8 @@ import { Table, type TableColumn } from '../../components/ui/Table';
 import { listRiskAssessments, type RiskAssessmentSummary } from '../../services/api/riskAssessments';
 import { listSites, type Site } from '../../services/api/sites';
 import type { AsyncState, Page } from '../../types/common';
-import { assessmentScopeLabel, assessmentStatusLabel, assessmentStatusTone, assessmentTypeLabel } from './riskAssessmentLabels';
+import { CreateAssessmentDrawer } from './CreateAssessmentDrawer';
+import { assessmentScopeLabel, assessmentStatusLabel, assessmentStatusTone, assessmentTypeLabel, formatAssessmentDate } from './riskAssessmentLabels';
 
 const PAGE_SIZE = 10;
 
@@ -43,6 +45,9 @@ export function RiskAssessmentsPage() {
   const [scope, setScope] = useState('');
   const [siteId, setSiteId] = useState('');
   const [siteOptions, setSiteOptions] = useState<Site[]>([]);
+  const [creating, setCreating] = useState(false);
+  const closeCreate = useCallback(() => setCreating(false), []);
+  const canCreate = Boolean(auth.organization) && auth.hasPermission('risk_assessment:write');
   const [reloadToken, setReloadToken] = useState(0);
   const [state, setState] = useState<AsyncState<Page<RiskAssessmentSummary>>>({ status: 'loading' });
 
@@ -105,17 +110,32 @@ export function RiskAssessmentsPage() {
     {
       key: 'assessment_date',
       header: 'Assessment date',
-      render: (row) => new Date(row.assessment_date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+      render: (row) => formatAssessmentDate(row.assessment_date, 'short'),
     },
     { key: 'reference', header: 'Reference', render: (row) => row.reference ?? '—' },
   ];
 
   return (
     <PageContainer>
-      <div>
-        <h1 className="text-xl font-semibold text-navy-900">Risk Assessments</h1>
-        <p className="mt-1 text-sm text-text-secondary">Formal enterprise risk assessments and their current status.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-navy-900">Risk Assessments</h1>
+          <p className="mt-1 text-sm text-text-secondary">Formal enterprise risk assessments and their current status.</p>
+        </div>
+        {canCreate && <Button onClick={() => setCreating(true)}>New risk assessment</Button>}
       </div>
+
+      {canCreate && auth.organization && (
+        <CreateAssessmentDrawer
+          // A draft never carries over to another organization.
+          key={auth.organization.id}
+          isOpen={creating}
+          onClose={closeCreate}
+          organizationId={auth.organization.id}
+          sites={siteOptions}
+          onCreated={(created) => navigate(`/risk-assessments/${created.id}`, { state: { tab: 'findings' } })}
+        />
+      )}
 
       {!auth.organization && (
         <EmptyState
